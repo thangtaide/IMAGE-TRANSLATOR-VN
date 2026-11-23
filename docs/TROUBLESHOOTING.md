@@ -1,7 +1,52 @@
+## Oracle Chap 42 ảnh 0023 — OCR nhầm watermark `zgw` — 24/11/2026
+
+Trang 23 trong `神谕 第四季 02` bị `TEXT_REMOVAL_FAILED` vì OCR đọc watermark mờ `zgw` thành chữ nhưng mask riêng không có pixel. Hai vùng thoại thật vẫn có mask. Đã thêm override chỉ khớp SHA-256, text và polygon ảnh 0023, nên các ảnh khác hoặc ảnh đã đổi hash không bị ảnh hưởng.
+
+Đã tự dịch và chạy pipeline Offline thật cho ảnh này; không gửi request AGY. Bản render 1280×720 đã decode/kiểm hash, fallback cùng ảnh nguồn được xóa sau khi xác nhận output mới hợp lệ. Nếu ảnh hash/polygon khác, không thêm rule theo phỏng đoán; kiểm tra crop/OCR và mask trước.
+## AGY `INVALID_RESPONSE` / `JSON_PARSE: Extra data` — 24/11/2026
+
+Hai diagnostic có cùng dạng: stdout chứa hai JSON object nối liền sau event finish `ERROR` rồi `DONE`; structured output terminal khớp object cuối. Đây là đầu ra protocol ghép sau lỗi finish rồi hoàn tất, không phải bằng chứng backend đã nhận request (receipt vẫn `UNKNOWN`).
+
+Bản sửa chỉ phục hồi đúng hai object khi event cuối là `DONE`, terminal schema khớp toàn bộ ID dự kiến và `structured_output` bằng object thứ hai; các validator hàng/ID/field/text vẫn chạy tiếp. Nếu không thỏa điều kiện, lỗi vẫn bị từ chối. Đã chạy 33 test AGY và một live probe dữ liệu tổng hợp 39/39 bằng một request. Không tự retry hoặc đổi provider; không dùng kết quả này để suy luận trạng thái job/ảnh cũ.
 # Tra cứu lỗi ảnh — Stage 1–2
+
+## Oracle Chap 17: OCR giả `福` làm mask rỗng — 24/11/2026
+
+Ảnh 0161 gặp `TEXT_REMOVAL_FAILED` ở INPAINT. OCR nhận nhầm hoa văn tường ở polygon `[[661,375],[673,375],[673,391],[661,391]]` thành `福`; đây không phải nét chữ nên mask rỗng là hành vi an toàn. Thêm rule SHA-256 + text + polygon riêng trong `overrides/ocr_regions.json`, dựa trên crop/overlay đã xem. Lần sau cùng ảnh này sẽ bỏ vùng giả có bằng chứng và tiếp tục xử lý câu thoại; ảnh khác không bị rule ảnh hưởng. Hash lệch hoặc polygon không khớp duy nhất sẽ vẫn dừng và cần review.
+
+Ảnh 0161 đã chạy xong OCR Paddle thật, mask/inpaint, render và export; kết quả nằm trong `Manga/Oracle/Chap 17`. Fallback 0161 đã xóa sau khi ảnh dịch qua kiểm tra decode/hash. Kiểm tra folder: 192/192 ảnh dịch hợp lệ, không còn fallback hoặc `.part`. Xem [báo cáo](ORACLE_P2_CHAP17_0161_REPAIR_20261124.md).
+
+## OCR giả 福 tạo mask rỗng — 24/11/2026
+
+Khi OCR nhận đúng chuỗi `福` hoặc `3子` nhưng mask riêng của vùng không có
+pixel, pipeline bỏ vùng đó trước bước dịch và render. Hai chuỗi này từng được
+xác minh là hoa văn rèm/cột/tường OCR nhầm, không phải danh sách ký tự phỏng
+đoán. Nếu vùng có nét mask, vẫn xử lý bình thường; văn bản khác vẫn báo
+`TEXT_REMOVAL_FAILED` nếu mask rỗng. Regression dùng ảnh tổng hợp; không hàm ý
+ảnh đích đã chạy lại.
+
+Nếu phiên bản đầu của bộ lọc báo `RENDER_ERROR: Số vùng OCR không khớp số
+bản dịch`, đó là batch preflight và pipeline trang dùng hai danh sách OCR khác
+nhau. Bản hiện tại dùng chung bước chuẩn bị vùng cho cả hai; cập nhật EXE trước
+khi thử lại. Regression multi-page kiểm tra batch không chứa vùng false positive
+đã bị lọc và bản dịch còn lại vẫn ánh xạ đúng.
+## Oracle chương13: 0152 / 0357 / 0373 — 18/11/2026
+
+0152 có OCR giả `福` trên hoa văn cột, mask rỗng là đúng: không ép xóa artwork. Rule đã đối chiếu ảnh, ràng buộc SHA-256 + text/polygon trong `overrides/ocr_regions.json` chỉ bỏ vùng này. 0357 là chuỗi va chạm giữa nhãn góc và thoại, làm envelope quá thưa; renderer tách cụm dày khỏi tiếp xúc nhỏ, giữ giới hạn mất diện tích <=15%, dịch cạnh <=8px, không bỏ bản dịch. 0373 là nhãn hai dòng sát nhau nhưng từng hộp thấp hơn line-height ở font_min; cho ghép nhãn nhỏ thành khung chung và nới chỗ, không ghép thoại bình thường.
+
+Mask mới nhận nét trắng trên nền trung độ theo tương phản top-hat, không bắt buộc viền đen <=90. Mask rỗng thật vẫn báo lỗi. Kết quả ba ảnh đã tự dịch, xuất riêng `Chap 13/0152.vi-fixed-20261118.jpg`, `0357.vi-fixed-20261118.jpg`, `0373.vi-fixed-20261118.jpg`. Không gọi AGY hoặc thay đổi checkpoint production. Xem [báo cáo](ORACLE13_REPAIR_20261118.md).
+
+## TEXT_REMOVAL_FAILED ở watermark xám — 17/11/2026
+
+Ba trang 0012/0025/0086 trong phiên chương 12 gặp mask rỗng ở chữ xám viền tối. Detector cũ dành cho phần thân trắng >=200 nên bỏ nét mờ. Bản sửa dùng Otsu trên vùng OCR để chọn ngưỡng xám cục bộ, kiểm tương phản tối, hỗ trợ polygon, kích thước component và mép ROI. Vẫn từ chối mask rỗng thật hoặc custom mask không hợp lệ; không dùng hình chữ nhật phủ trắng để vượt lỗi.
+
+Nới khung hai dòng tính theo font thực tế +10 px, ưu tiên trước khi thu nhỏ. Khi vùng sát mép ảnh/chữ khác không đủ chỗ, LAYOUT_UNFIT vẫn có thể xảy ra. Bản dịch sửa từ cache nằm riêng ở `output/erase-layout-20261117/replay/<số-trang>/translated.png`; ảnh gốc, kết quả cũ và checkpoint được giữ. Xem [báo cáo](ERASE_TWO_LINES_20261117.md).
 
 ## Mask và layout ưu tiên khả năng đọc
 
+- Nếu mọi ảnh thành fallback với `OCR_ERROR` / `NameError: Image is not
+  defined`, đây là lỗi import nội bộ của pipeline, không phải OCR model.
+  Bản sửa thêm `PIL.Image`; dùng `run_source.bat` hoặc EXE mới, không mở EXE cũ.
 - `TEXT_REMOVAL_FAILED`: mask không bao phủ vùng OCR, OpenCV inpaint lỗi hoặc
   trả ảnh sai cấu trúc. Không chạy renderer tiếp; ảnh dự phòng nếu có được
   đánh dấu fallback, không phải bản dịch thành công.
@@ -587,3 +632,6 @@ cache → Mở / khôi phục lượt đã chọn**, rồi Tiếp tục. Mở ca
 của DB đang hoạt động; Whole dùng workspace chứa qa.sqlite3. Backup nằm cạnh
 DB chung trong cache-backups. Dọn rows không tự làm nhỏ file SQLite hoặc xóa
 backup. [Hướng dẫn](CACHE_UI_GUIDE.md) · [Báo cáo](CACHE_UI_REPORT.md).
+
+
+

@@ -126,6 +126,38 @@ class MultiPageResumeTests(unittest.TestCase):
         self.assertEqual(len(packet['regions']), 2)
         self.assertEqual(file_digest(self.source/'2.png'), file_digest(m.destination(self.source/'2.png')))
 
+    def test_empty_mask_false_positive_is_removed_before_batch_and_render(self):
+        manager=self.manager()
+        owner=self
+        class OCRWithDecoration:
+            def identity(self, language): return 'ocr-empty-mask-decoration-fixture'
+            def recognize(self, image, *args):
+                key=int(image[0,0,0])
+                if key == 1:
+                    return [
+                        OCRResult('福', [[300,100],[460,100],[460,150],[300,150]], .99, 'zh'),
+                        region('你好 1',1),
+                    ], []
+                return [region(t,n) for n,t in enumerate(owner.page_texts[key])], []
+        manager.ocr=OCRWithDecoration()
+        from core.imaging import build_mask
+        actual_build_mask=build_mask
+        def fixture_mask(rgb, regions, expansion=1):
+            if len(regions)==1 and regions[0].text=='福':
+                import numpy as np
+                return np.zeros(rgb.shape[:2],dtype=np.uint8)
+            return actual_build_mask(rgb,regions,expansion)
+        with patch('core.imaging.build_mask',side_effect=fixture_mask):
+            result=manager.run()
+        self.assertEqual((result['completed'],result['fallback_original']),(3,0))
+        payload=json.loads(json.loads(self.runner.calls[0][1])['message']['content'])
+        self.assertNotIn('福',[row['text'] for row in payload['regions']])
+        self.assertIn('你好 1',[row['text'] for row in payload['regions']])
+        record=self.cache.item(manager.job_id,str(self.source/'1.png'))
+        meta=self.cache.get('metadata',record['fingerprint'])
+        self.assertEqual(meta['translations'],['Xin chào 1'])
+        self.assertTrue(any('Bỏ qua 1 vùng OCR' in warning for warning in meta['warnings']))
+
     def test_response_order_is_mapped_by_id(self):
         def reverse(argv, payload, *args):
             code, out, err = self.runner(argv, payload, *args)

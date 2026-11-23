@@ -1,4 +1,93 @@
+## Phục hồi ảnh 0023 Oracle Chap 42 — 24/11/2026
+
+- Job `f12440ea…` của nguồn `Manga/Oracle/神谕 第四季 02` dừng ở trang 23 (`TEXT_REMOVAL_FAILED`): OCR nhầm watermark nhỏ `zgw`; mask của vùng này rỗng dù hai vùng thoại có mask hợp lệ.
+- Thêm OCR override SHA-256 + text + polygon riêng cho watermark của ảnh này trong `overrides/ocr_regions.json`. Không bỏ qua `zgw` toàn cục; ảnh khác vẫn qua kiểm tra bình thường.
+- Tự dịch hai vùng thoại, chạy ProcessingManager thật ở chế độ Offline với bản dịch đã chuẩn bị; pipeline hoàn tất 1/1, xóa chữ/render/export thành công. AGY không được gọi. Kết quả `Manga/Oracle/Chap 42/0023.webp`, 1280×720, decode được; SHA-256 khác ảnh nguồn.
+- Đã xóa đúng `0023.fallback-original.webp` sau khi xác minh hash fallback trùng ảnh nguồn và output dịch khác hash. Chap42 hiện không còn fallback.
+- Build PyInstaller 6.12.0 thành công tại `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,084,524 byte, 24/11/2026 06:04); log `logs/build-ImageTranslatorVN.log`. Build là packaging-only, không chạy GUI smoke. Kiểm tra toàn bộ Chap42: 225 ảnh giải mã được, 0 fallback, 0 `.part`.
+## Tên ảnh kết quả và fallback — 24/11/2026
+
+- Ảnh dịch hoàn tất giờ giữ basename nguồn và đuôi file theo định dạng output; bỏ `.vi-<job-id>` khỏi tên. Nếu cùng thư mục output đã có bản do ứng dụng xác nhận, lần chạy với recipe khác xuất tên ảnh tương tự trong `runs/<job-id>/` để không ghi đè/checkpoint cũ. File không có receipt hợp lệ hoặc đã bị sửa vẫn được bảo vệ.
+- Ảnh fallback giữ hậu tố `.fallback-original` trước phần mở rộng, ví dụ `page.fallback-original.jpg`; giữ nguyên thư mục `original` cho bản chương.
+- Bản publish của comic chapter dùng basename từ pipeline, không đổi thành tên chỉ số trang; fallback publish cũng giữ hậu tố fallback.
+- Chưa chạy test theo yêu cầu công việc hiện tại; chưa build EXE. Thay đổi áp dụng khi chạy source, EXE cần build lại để nhận code mới.
+## AGY INVALID_RESPONSE và build ghi đè — 24/11/2026
+
+- Hai diagnostic cùng một batch/job ghi nhận đầu ra gồm đúng hai object JSON nối liền: parser legacy báo `JSON_PARSE / Extra data`. Event stream kết thúc `ERROR` rồi `DONE`; `structured_output` khớp object thứ hai. Receipt backend vẫn `UNKNOWN`, nên không kết luận request trước đã được backend chấp nhận.
+- `providers/agy.py` nay chỉ chấp nhận trường hợp phục hồi hẹp: đúng hai JSON object, bằng chứng finish `ERROR` rồi `DONE`, schema terminal đúng với ID dự kiến, `structured_output` khớp object cuối; sau đó vẫn kiểm tra đầy đủ số hàng/ID/field/text. Không có đủ bằng chứng thì tiếp tục từ chối.
+- `tests/test_agy.py`: 33 PASS. AGY live test dùng dữ liệu tổng hợp vô hại, 39/39 kết quả, 1 request, 11.59 giây; không retry/đổi provider. Không gửi lại ảnh truyện hoặc job cũ.
+- Build mới ghi đè vào `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,084,220 byte, 24/11/2026 02:02); `dist` chỉ còn thư mục `ImageTranslatorVN`. `build.bat` dùng tên cố định; hai launcher dùng cùng đường dẫn. GUI smoke EXE PASS (`logs/gui-smoke-20261123T190249Z-43bc32/report.json`). Đây không phải OCR/MT E2E trong EXE.
+- Git CLI không khả dụng trong môi trường, không stage/commit/push. Xem handoff trong phản hồi lượt này.
 # Trạng thái Image Translator VN
+
+## Bỏ OCR giả đã xác nhận khi mask rỗng — 24/11/2026
+
+- Các chuỗi được xác nhận từ lỗi thật là `福` (hoa văn cột/tường/thảm ở Oracle13, Chap17 và Chap18) và `3子` (hoa văn rèm ở trang74). Chuỗi khác chỉ bị nghi ngờ chưa thêm vào danh sách.
+- Lượt thử đầu sau thay đổi báo `RENDER_ERROR: Số vùng OCR không khớp số bản dịch`: trang pipeline đã lọc `福`, nhưng nhánh lập AGY batch vẫn tính vùng đó. Đã dùng chung `load_effective_ocr_page` ở batch preflight, page renderer và tạo manifest dịch chương; bump recipe whole-chapter để manifest cũ không tái sử dụng danh sách vùng chưa lọc.
+- Pipeline chỉ bỏ vùng có text khớp danh sách khi mask riêng rỗng. Nếu mask có nét, vùng vẫn đi qua xử lý; ký tự/vùng khác vẫn dùng fail-safe fallback. Tăng imaging revision để bỏ checkpoint của logic chưa đồng bộ.
+- Ảnh 0131 và fallback hiện tại trùng SHA-256, được giữ nguyên; không chạy pipeline trên ảnh này.
+- Regression recovery/readability/fallback/whole-chapter và test multipage tái hiện lỗi: 112 PASS, 1 SKIP. Synthetic xác nhận batch và render dùng cùng vùng sau lọc. Không chạy pipeline trên ảnh 0131 và không sửa/xóa fallback.
+- Build và GUI smoke PASS: `dist/ImageTranslatorVN-20261123T182933455779Z/ImageTranslatorVN-20261123T182933455779Z.exe` cùng `_internal`; log build `logs/build-ImageTranslatorVN-20261123T182933455779Z.log`, smoke `logs/gui-smoke-20261123T183105Z-a9d5ba/report.json`. Hai launcher đã trỏ đến bản này. Smoke không chạy OCR/MT/ảnh thật.
+- Chi tiết trong `docs/TROUBLESHOOTING.md`. NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Khôi phục ảnh Oracle Chap 17 — 0161 — 24/11/2026
+
+- Phiên mới nhất lỗi `TEXT_REMOVAL_FAILED` vì OCR đọc nhầm hoa văn tường thành `福`; vùng đó tạo mask rỗng. OCR cache cho thấy một câu thoại thật và bốn credit/email nhỏ sát mép (được giữ làm artwork).
+- Thêm OCR override chỉ khớp SHA-256, text và polygon đã đối chiếu cho ảnh 0161; cache OCR nguồn giữ nguyên. Regression mô phỏng false positive cùng câu thoại thật xác nhận pipeline không còn fallback.
+- Tự hiệu đính câu thoại thành “Đúng là không thấy gì thật... xem ra có tác dụng.” và chạy pipeline tool riêng ảnh 0161; sau đó chạy thêm QA riêng với PaddleOCR thật, bỏ qua OCR cache. Cả hai lượt đều hoàn tất OCR/override → xóa chữ → render → ghi ảnh 1280×720; output QA và production trùng SHA-256.
+- Ghi kết quả vào `../Manga/Oracle/Chap 17/0161.vi-761816cf.jpg`; xóa đúng fallback 0161 sau khi kiểm hash/đọc ảnh. Journal giờ `done`; kiểm tra folder thấy 192/192 ảnh dịch giải mã được, 0 fallback, 0 `.part`. Ảnh nguồn và 191 output khác được giữ nguyên. Không gọi AGY/Gemini/Groq/API hoặc dịch vụ tính phí.
+- `tests/test_stage2_recovery.py tests/test_gray_mask_two_lines.py`: 31 PASS. Full suite chưa chạy. Build `dist/ImageTranslatorVN/ImageTranslatorVN.exe` thành công; GUI smoke EXE PASS. `run.bat` và `run_updated.bat` đã trỏ tới bản mới. Smoke GUI không kiểm OCR/MT trong frozen runtime.
+- Chi tiết, hash và ảnh QA: [báo cáo sửa Chap 17/0161](docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Git CLI không có trong môi trường; xem Git & Fork handoff trong báo cáo.
+
+NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Sửa Oracle13 0152/0357/0373 — 18/11/2026
+
+- Nguồn `../Manga/Oracle/13aaa`, đã tự dịch và xuất `../Manga/Oracle/Chap 13/0152.vi-fixed-20261118.jpg`, `0357.vi-fixed-20261118.jpg`, `0373.vi-fixed-20261118.jpg`. 0 AGY/API requests, không sửa DB/cache/journal hoặc ghi đè ảnh nguồn/kết quả cũ.
+- 0152: override có bằng chứng/hash bỏ OCR giả trên hoa văn cột. 0357: tách cụm nhãn dày khỏi thoại chỉ giao nhẹ, dùng khung đã tách làm blockers. 0373: ghép hàng nhãn quá thấp/sát nhau khi font_min không vừa. Mask bổ sung nét trắng không viền tối trên nền trung độ.
+- 173 test liên quan PASS/1 SKIP; ba ảnh replay với target cache và bản dịch thủ công đều PASS. Bản xuất thủ công mở vùng chứa dấu câu OCR bỏ sót, cache gốc giữ nguyên. Nền inpaint còn vệt, không coi là phục chế hoàn hảo.
+- EXE mới `dist/ImageTranslatorVN-20261117T172809147192Z/ImageTranslatorVN-20261117T172809147192Z.exe` đã build, replay ba ảnh thật source/EXE PASS, GUI offscreen EXE PASS; xem kiểm chứng cuối trong [báo cáo](docs/ORACLE13_REPAIR_20261118.md).
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Ưu tiên giữ cấu trúc nguồn — 17/11/2026
+
+Quy tắc này thay ưu tiên mở thành hai dòng ở bản trước: nguồn một dòng ưu tiên giữ một dòng và nới ngang; nguồn nhiều dòng ưu tiên số dòng tương ứng và nới chiều ngang/chiều cao cần thiết. Khi không đủ chỗ mới dùng wrap/layout dự phòng. Không cắt nội dung, không vượt ảnh/alpha hoặc đè vùng OCR khác/chữ được bảo vệ. Vẫn có đệm 10px theo chiều cao font cho khung được nới.
+
+Số dòng lấy từ dấu xuống dòng OCR và các hàng box; cache cũ đã gộp dòng bằng dấu cách thì phải ước lượng từ hình dạng hộp và lượng chữ. Đây là ưu tiên hình học, không đảm bảo khôi phục chính xác mọi dòng gốc. Chữ/đoạn dịch quá ngắn có thể cần ít dòng hơn nguồn. Không thay thuật toán OCR hoặc bản dịch trong cache.
+
+EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261117T154114722381Z.exe`. Giữ `_internal`, đóng EXE cũ trước khi dùng; `run_source.bat` cũng dùng source mới. `run.bat` vẫn có thể mở EXE baseline. 146 test liên quan PASS, 1 SKIP; EXE replay 5 fixture cấu trúc PASS, GUI offscreen và OCR+Argos E2E thật trên ảnh tổng hợp PASS. [Báo cáo](docs/SOURCE_STRUCTURE_LAYOUT_20261117.md).
+
+## Sửa mask xám và khung hai dòng — 17/11/2026
+
+- EXE mới `dist/ImageTranslatorVN-20261117T151253787737Z/ImageTranslatorVN-20261117T151253787737Z.exe` đã build; frozen replay 6/6, GUI offscreen và OCR+Argos E2E thật PASS. Giữ `_internal`, đóng EXE cũ trước khi dùng. Chi tiết/bằng chứng trong báo cáo bên dưới.
+
+- Sửa TEXT_REMOVAL_FAILED ở 0012/0025/0086 do watermark thân xám/viền tối bị detector trắng bỏ qua; bổ sung mask tương phản cục bộ, vẫn giữ lỗi mask rỗng thật.
+- Khung hai dòng ưu tiên cỡ chữ lớn, dùng 2×(ascent+descent+2×stroke)+spacing+10px, kiểm bbox thật/va chạm/mép ảnh/alpha. Noto size10/stroke1 cần44px, không dùng 2×10+10 để ước lượng thiếu dấu.
+- Regression liên quan 135 PASS/1 SKIP. Replay ba ảnh lỗi thật 3/3 PASS bằng OCR/target cache có hash journal, không gọi AI. Source OCR+Argos E2E và GUI offscreen PASS. Chưa coi là nghiệm thu chất lượng/phục hồi texture; chữ không được OCR phát hiện vẫn có thể còn.
+- Kết quả sửa riêng `output/erase-layout-20261117/replay/`; giữ ảnh gốc, output cũ, journal/cache. [Báo cáo](docs/ERASE_TWO_LINES_20261117.md).
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Cài đủ OCR, dịch Offline và font — 17/11/2026
+
+- Dùng lại `.venv` Python 3.10.9; không nâng cấp requirements. Audit thực tế: imports 16/16, pins 18/18, Ready True; pip check PASS.
+- Đã tải đủ 12/12 model trong CATALOG qua model manager: 8 OCR (det-ch/en/ml, cls, rec-zh/zt/ko/en), 4 Argos (en→vi, zh/zt/ko→en). Kiểm tra cấu trúc và receipt SHA-256 PASS cho tất cả.
+- Đã tải NotoSans-Regular.ttf và OFL.txt bằng script của dự án.
+- GUI Qt offscreen smoke PASS; OCR Trung giản thể → Argos → mask/inpaint/render/export trên fixture tổng hợp PASS thật, không mock. Không kiểm chứng desktop bằng mắt hoặc build EXE.
+- Anh/phồn thể/Hàn đều nạp model và suy luận OCR/dịch được. Đây chỉ là kiểm tra chạy: OCR Hàn sai rõ trên fixture; bản dịch Anh/phồn thể mất nội dung. Không coi PASS kỹ thuật là đạt chất lượng.
+- M2M100 là provider tùy chọn chưa có weights/convert; không cần cho Argos mặc định. Chưa thiết lập tài khoản/key dịch AI; không gọi API hoặc dịch vụ tính phí.
+- Mở `run_source.bat` để dùng source; chọn ngôn ngữ cụ thể và Offline Argos. Chi tiết: [báo cáo model](docs/SETUP_MODELS_20261117.md).
+- Evidence: `logs/setup-models-download-20261117.log`, `logs/install-audit-20261117T144928Z/`, `logs/gui-smoke-20261117T144953Z-465819/`, `output/e2e-validation/20261117T145003Z-021a74/`, `logs/setup-models-20261117-verified/`.
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Setup môi trường build trên máy hiện tại — 17/11/2026
+
+- Project root: `C:\Workspace\WebLocal\IMAGE-TRANSLATOR-VN`; Git `main`, baseline sạch, không staged file hoặc xung đột.
+- Đã cài Python 3.10.9 x64 per-user từ python.org, xác minh chữ ký Python Software Foundation hợp lệ; giữ Python 3.15 và không thêm Python 3.10 vào PATH.
+- Tạo `.venv` mới, cài `setuptools==80.9.0` và toàn bộ `requirements.txt`; PyInstaller 6.12.0 chạy được.
+- Kiểm tra thực tế: pip check PASS, imports 16/16 PASS, pins 18/18 PASS, audit Ready True. Evidence: `logs/install-audit-20261117T123538Z/`.
+- Chưa chạy build.bat, test suite, GUI hoặc OCR/dịch thật. Chưa tải model: model ngoài EXE không phải prerequisite cho build mặc định.
+- Có thể chạy `.\build.bat` tại project root. Không suy ra EXE/runtime PASS từ kết quả setup.
+- Chi tiết: [báo cáo setup](docs/SETUP_20261117.md). NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Renderer: cho phép mở rộng chữ lấn nền — 14/11/2026
 
@@ -1468,3 +1557,21 @@ PySide6 GUI → QThread batch → OCR PaddleOCR 2.x cục bộ → provider dị
 - Người dùng cuối: `install.bat`, sau đó `run.bat`; build bằng `build.bat`.
 - Kiểm tra hiện tại: `python scripts\run_tests.py` (unittest, không thay tên thành pytest).
 - Sau khi cài: `.venv\Scripts\python.exe -m pytest -q`.
+
+## Sửa ảnh Oracle P2 Chap 1a (2026-11-23)
+- `core/pipeline.py`: các vùng OCR có kích thước nhỏ sát mép ảnh (tối đa 180×36 px, cách mép không quá 36 px) được giữ nguyên như artwork, không xóa/dịch và không chiếm chỗ trong layout thoại.
+- Đã phục hồi từ cache OCR và bản dịch đã xác nhận trước đó, render lại bốn ảnh `0010.jpg`, `0030.jpg`, `0084.jpg`, `0130.jpg` vào `C:\Workspace\WebLocal\Manga\Oracle\Chap 16 P2`. Đã kiểm tra kích thước/đọc lại ảnh và xem contact sheet; các câu thoại được dịch, email/credit sát mép được giữ nguyên.
+- Đã thay bốn ảnh fallback bằng ảnh đã render và xóa đúng bốn file `.fallback-original.jpg`; cập nhật checkpoint/journal của job sang `done`.
+- Chưa chạy bộ test tự động. Thử render có cache xác nhận trước đó cho thấy layout cũ lỗi với các câu watermark; lần render cuối thành công với bộ lọc vùng mép mới.
+
+## Khẩn cấp: sửa NameError làm 192 trang fallback — 23/11/2026
+- Job mới nhất với nguồn `Manga/Oracle/第02话2 – tooncn_files` có 192/192 `fallback_original`; mọi lỗi đều ở stage OCR với `NameError: name 'Image' is not defined`. Root cause: hàm phân loại chữ nhỏ sát mép ảnh dùng `Image.open` nhưng `core/pipeline.py` chưa import `PIL.Image`.
+- Đã thêm import và chạy lại OCR + Argos offline thật trên 5 ảnh đầu vào thư mục, dùng cache/output riêng `output/urgent-recovery-20261123/`; kết quả 5 translated success, 0 fallback/failed, tất cả ảnh xuất mở/verify được và đã xem contact sheet. Không gọi AGY/API hay dịch vụ tính phí.
+- SHA-256 của 0001–0005 nguồn vẫn khớp resume journal. Job/output production cũ và 192 ảnh fallback không bị sửa; không tự thay thế chúng bằng bản QA Argos.
+- Build packaging hoàn tất: `dist/ImageTranslatorVN-20261123T164832990796Z/ImageTranslatorVN-20261123T164832990796Z.exe` cùng `_internal`. `run.bat` và `run_updated.bat` trỏ tới bản mới. Chưa smoke-test GUI/EXE; chưa chạy test suite tự động.
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+
+
+
+

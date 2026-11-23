@@ -98,7 +98,9 @@ class MultiPageAGY:
                 if m.page_done(path, self.relevant, self.ocr_identity, self.service_identity):
                     continue
                 source_hash = m.cache_source_hash(path)
-                regions, _, _, _ = m.load_ocr_page(path, source_hash, self.ocr_identity)
+                # Batch planning must use the same post-mask OCR regions as the
+                # page render path, or false-positive omissions misalign targets.
+                regions, _, _, _ = m.load_effective_ocr_page(path, source_hash, self.ocr_identity)
                 self.expected[key] = len(regions)
                 m.resume_store.page(m.journal, path, ocr_ready=True)
                 items = [Item(f'j{m.job_id[:12]}_c{digest(m.chapter_id)[:8]}_p{page_index:06d}'

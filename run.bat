@@ -1,8 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist dist\ImageTranslatorVN\ImageTranslatorVN.exe (
-    start "" "dist\ImageTranslatorVN\ImageTranslatorVN.exe"
+set APP=dist\ImageTranslatorVN\ImageTranslatorVN.exe
+if exist "%APP%" (
+    start "" "%APP%"
     exit /b 0
 )
 if not exist .venv\Scripts\pythonw.exe (

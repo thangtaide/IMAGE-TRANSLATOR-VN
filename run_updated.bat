@@ -1,11 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set APP=dist\ImageTranslatorVN-20261106T101857052219Z\ImageTranslatorVN-20261106T101857052219Z.exe
+set APP=dist\ImageTranslatorVN\ImageTranslatorVN.exe
 if not exist "%APP%" goto missing
 start "" "%APP%"
 exit /b 0
 :missing
-echo Updated executable not found. Read BUILD_REPORT.md. The original run.bat is preserved.
+echo Updated executable not found. Read BUILD_REPORT.md or run run_source.bat.
 pause
 exit /b 1

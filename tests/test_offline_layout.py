@@ -80,7 +80,7 @@ class OfflineCornerLayoutTests(unittest.TestCase):
         with patch('core.imaging.ImageDraw.ImageDraw.multiline_text') as draw:
             with self.assertRaises(TextLayoutError):
                 renderer.render(image, [region((40, 100, 68, 136)), region((64, 132, 89, 160))],
-                    ['Nội_dung_rất_dài_không_được_cắt_bỏ', 'Hai'])
+                    ['Nội_dung_rất_dài_không_được_cắt_bỏ'*4, 'Hai'])
             draw.assert_not_called()
         self.assertEqual(image.tobytes(), before)
         self.assertEqual(renderer.last_layout, [])

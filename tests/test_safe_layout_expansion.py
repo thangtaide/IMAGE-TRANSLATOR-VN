@@ -42,7 +42,8 @@ def test_179x23_top_label_expands_upward_avoiding_next_line():
     r=renderer();regions=[region((1095,9,1274,32)),region((1102,33,1264,56),'mail@example.test')]
     with pytest.raises(TextLayoutError):r.plan_layout((1280,720),regions,[TEXT,'mail@example.test'])
     _,plans=check(r,Image.new('RGB',(1280,720),'black'),regions,[TEXT,'mail@example.test'])
-    assert plans[0]['layout_strategy']=='local-flat-background-wrap'
+    assert plans[0]['layout_strategy']=='source-structure-horizontal'
+    assert len(plans[0]['wrapped'].splitlines())==1
     assert plans[0]['source_box']==[1095,9,1274,32]
     assert not r._intersects(plans[0]['box'],plans[1]['box'])
 
@@ -52,7 +53,7 @@ def test_word_wrap_two_or_three_lines_inside_closed_bubble():
     ImageDraw.Draw(image).rectangle((90,75,290,190),outline='black',width=3)
     r=TextRenderer(Options(font_min=10,font_max=12))
     text='Những người bạn vẫn luôn ở đây để cùng nhau vượt qua mọi khó khăn.'
-    output=r.render(image,[region((100,110,279,133))],[text]);plan=r.last_layout[0]
+    output=r.render(image,[region((100,110,279,133),'第一行\n第二行\n第三行')],[text]);plan=r.last_layout[0]
     assert plan['wrapped'].split()==text.split() and 2<=len(plan['wrapped'].splitlines())<=3
     x0,y0,x1,y1=plan['box'];assert 93<=x0<x1<=288 and 78<=y0<y1<=188
     assert output.size==image.size
@@ -61,7 +62,7 @@ def test_word_wrap_two_or_three_lines_inside_closed_bubble():
 @pytest.mark.parametrize('box',[(0,70,179,93),(181,70,360,93),(90,0,269,23),(90,137,269,160)])
 def test_expansion_near_each_image_edge_stays_in_bounds(box):
     r=renderer();_,plans=check(r,Image.new('RGB',(360,160),'black'),[region(box)],[TEXT])
-    assert plans[0]['layout_strategy']=='local-flat-background-wrap'
+    assert plans[0]['layout_strategy']=='source-structure-horizontal'
 
 
 def test_nearby_labels_reserve_each_others_frames():
@@ -76,11 +77,11 @@ def test_protected_numeric_area_is_not_available_for_expansion():
     assert not r._intersects(plans[0]['box'],protected[0].box)
 
 
-def test_texture_uses_explicit_background_overlap_fallback():
+def test_texture_allows_horizontal_growth_preserving_one_line():
     pixels=(np.indices((120,300)).sum(axis=0)%2*255).astype('uint8')
     image=Image.fromarray(pixels).convert('RGB');r=renderer()
     _,plans=check(r,image,[region((50,40,229,63))],[TEXT])
-    assert plans[0]['layout_strategy']=='background-overlap-wrap'
+    assert plans[0]['layout_strategy']=='source-structure-horizontal'
 
 
 @pytest.mark.parametrize('box',[(0,0,64,30),(336,0,400,30),(0,150,64,180),(336,150,400,180)])
@@ -91,7 +92,8 @@ def test_small_merged_label_can_overlap_art_at_all_corners(box):
     regions=[region((x,y,x+60,y+17),'label'),region((x,y+11,x+64,y+30),'web')]
     _,plans=check(r,image,regions,['Tùy Tính ACG','a41415.com'])
     assert len(plans)==1 and plans[0]['region_indices']==[0,1]
-    assert plans[0]['layout_strategy']=='background-overlap-wrap'
+    assert plans[0]['layout_strategy']=='source-structure-horizontal'
+    assert plans[0]['structure_preserved']
     assert plans[0]['box']!=list(box)
 
 
@@ -100,7 +102,8 @@ def test_background_expansion_can_exceed_old_local_limits():
     r=renderer();text='a41415.'+'com'*15
     _,plans=check(r,Image.fromarray(pixels).convert('RGB'),[region((10,10,74,40))],[text])
     assert plans[0]['box'][2]-plans[0]['box'][0]>64+2*26
-    assert plans[0]['layout_strategy']=='background-overlap-wrap'
+    assert plans[0]['layout_strategy']=='source-structure-horizontal'
+    assert plans[0]['structure_preserved']
 
 
 def test_background_overlap_still_respects_protected_text_and_no_room():

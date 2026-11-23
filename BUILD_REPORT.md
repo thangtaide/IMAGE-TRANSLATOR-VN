@@ -1,4 +1,44 @@
+## Build sau phục hồi ảnh Oracle Chap 42 — 24/11/2026
+
+PyInstaller 6.12.0 / Python 3.10.9 build thành công bằng `build.bat`, ghi đè `dist/ImageTranslatorVN` tại `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,084,524 byte; 24/11/2026 06:04). `pip check` PASS; log `logs/build-ImageTranslatorVN.log`. Build packaging-only, không chạy GUI smoke/EXE runtime. Trước build đã chạy pipeline repair ảnh 0023 thành công; sau build kiểm tra Chap42 có 225 ảnh decode được, 0 fallback, 0 `.part`.
+## AGY parser fix + build đè thư mục chuẩn — 24/11/2026
+
+- Kết quả: PyInstaller build thành công vào `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,084,220 byte; timestamp 24/11/2026 02:02), cùng `_internal`. `dist` chỉ có thư mục `ImageTranslatorVN`; không tạo thêm thư mục timestamp.
+- Log: `logs/build-ImageTranslatorVN.log`. Launcher `run.bat` và `run_updated.bat` đều mở binary chuẩn.
+- GUI smoke bằng binary mới: PASS, report `logs/gui-smoke-20261123T190249Z-43bc32/report.json`.
+- Giới hạn: GUI smoke không xác minh OCR/translation E2E frozen. AGY protocol regression 33 PASS; live probe tổng hợp 39/39, đúng một request. Job/ảnh truyện trong diagnostic không được retry.
+- Khi build, đóng EXE đang chạy để Windows cho phép PyInstaller thay file/thư mục onedir hiện tại.
 # Báo cáo build — lượt tiếp tục 06/11/2026
+
+## Đồng bộ danh sách OCR lọc với AGY batch — 24/11/2026
+
+Lượt dùng bản trước báo `RENDER_ERROR` do batch preflight vẫn chứa OCR false
+positive trong khi pipeline trang đã bỏ nó. Batch preflight, page renderer và
+whole-chapter manifest nay dùng chung bước lọc. Regression liên quan:
+112 PASS, 1 SKIP. EXE cuối:
+`dist/ImageTranslatorVN-20261123T182933455779Z/ImageTranslatorVN-20261123T182933455779Z.exe`.
+Log build `logs/build-ImageTranslatorVN-20261123T182933455779Z.log`; launcher
+`run.bat` và `run_updated.bat` trỏ tới bản này. Không chạy lại ảnh 0131.
+GUI offscreen smoke PASS: `logs/gui-smoke-20261123T183105Z-a9d5ba/report.json`;
+đây chỉ là kiểm tra khởi động/UI, không chạy OCR/MT hoặc ảnh thật.
+
+## Danh sách OCR giả có mask rỗng — 24/11/2026
+
+Đóng gói thành công sau khi thêm `福` và `3子` vào danh sách false positive
+được bỏ chỉ khi mask riêng rỗng. EXE: `dist/ImageTranslatorVN/ImageTranslatorVN.exe`
+(20,083,227 byte), `_internal` đi kèm. Log: `logs/build-ImageTranslatorVN.log`.
+Regression liên quan: 68 PASS, 1 SKIP. Build thành công không phải GUI/OCR
+smoke; ảnh nguồn 0131 và fallback không bị sửa, pipeline không chạy lại.
+
+## Bản xử lý OCR giả trên Oracle Chap 17 — 24/11/2026
+
+`build.bat` thành công và tạo `dist/ImageTranslatorVN/ImageTranslatorVN.exe`.
+GUI offscreen EXE smoke PASS: `logs/gui-smoke-20261123T174305Z-a87bdf/report.json`.
+`run.bat` và `run_updated.bat` mở bản này. Bản build có OCR override theo
+hash/polygon cho Chap 17 ảnh 0161. Source pipeline đã chạy ảnh thật với OCR
+Paddle và render PASS; frozen EXE smoke chỉ xác nhận GUI, không OCR/dịch.
+31 regression liên quan PASS; full suite chưa chạy. Chi tiết ảnh, hash,
+fallback đã dọn và giới hạn kiểm thử: [báo cáo sửa ảnh](docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md).
 
 ## GUI/cache release đã kiểm thử — 10/11/2026, 15:25 UTC
 
@@ -259,3 +299,6 @@ Không tuyên bố EXE PASS dựa vào spec hoặc exit code build. Sau khi GUI 
 ## Kiểm thử thay đổi điều kiện build
 
 5 ca mới trong `tests/test_build_gate.py` đã PASS bằng unittest: thiếu bằng chứng, mock PASS, bước core SKIPPED/FAIL/NOT TESTED, sai mã nguồn/interpreter đều bị từ chối; fixture hợp lệ nhất quán đáp ứng gate. Các ca này chỉ kiểm tra logic gate, không chứng minh GUI/AI/EXE đã hoạt động.
+
+
+

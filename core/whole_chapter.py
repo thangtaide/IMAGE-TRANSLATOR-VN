@@ -19,7 +19,7 @@ from core.storage import TranslationCache, digest, file_digest
 from core.types import CancelledError, MissingModelError, Options
 from providers.offline import ArgosTranslationProvider
 
-VERSION = 'whole-chapter-local-v1'
+VERSION = 'whole-chapter-local-v2-empty-mask-false-positives'
 _active = threading.Lock()
 MAX_PAGES, MAX_REGIONS, MAX_CHARACTERS, MAX_JSON = 500, 10000, 1000000, 16000000
 
@@ -383,7 +383,8 @@ class WholeChapterJob:
                     row = verify(read_json(record_path)); row.pop('content_hash')
                 else:
                     info = inspect_image(path)  # bitmap validation, one page at a time
-                    regions, warnings, preserved, overrides = manager.load_ocr_page(path, page['source_hash'], ocr_identity)
+                    regions, warnings, preserved, overrides = manager.load_effective_ocr_page(
+                        path, page['source_hash'], ocr_identity)
                     if file_digest(path) != page['source_hash']:
                         raise ChapterError('WHOLE_SOURCE_CHANGED')
                     key = digest([page['source_hash'], ocr_identity, self.options.language, self.options.confidence,

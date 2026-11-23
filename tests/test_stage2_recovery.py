@@ -2,12 +2,13 @@
 import copy
 import json
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from core.ocr_overrides import OCRRegionOverrides, OCROverrideError
 from core.storage import file_digest
 from core.storage import digest
 from core.pipeline import TranslationService, JobControl
+from core.types import Options
 from providers.online import ProviderError
 from tests.test_core import WorkspaceCase, FakeOCR, region
 
@@ -82,6 +83,58 @@ class OverrideTests(WorkspaceCase):
         kept,_=OCRRegionOverrides.apply(original,[rule])
         self.assertEqual([r.text for r in kept],['第15话'])
         self.assertEqual(original,saved)
+
+    def test_verified_decoration_does_not_abort_real_text_erasure(self):
+        source=self.image()
+        false_positive=region('福')
+        rule=self.rule(source,text='福')
+        real_text=region('Hello world',box=(25,25,450,125))
+        provider=Mock(online=False,identity='unit-mask-recovery',engine_name='MockOffline')
+        provider.translate.return_value='Xin chào thế giới'
+        options=Options(source=str(self.source),output=str(self.output),language='zh')
+        manager=self.manager(options=options,provider=provider,
+                             ocr=FakeOCR([false_positive,real_text]))
+        manager.override_registry=OCRRegionOverrides([rule])
+        result=manager.run()
+        self.assertEqual((result['completed'],result['fallback_original']),(1,0))
+        provider.translate.assert_called_once_with('Hello world','en')
+        meta=json.loads(self.cache.connection.execute(
+            "SELECT value FROM cache WHERE kind='metadata'").fetchone()[0])
+        self.assertEqual(meta['translations'],['Xin chào thế giới'])
+        self.assertEqual(meta['ocr_overrides'][0]['id'],rule['id'])
+
+    def test_empty_mask_for_known_false_positives_is_skipped_before_translation(self):
+        source=self.image()
+        false_positive=region('福',box=(40,80,160,110))
+        second_false_positive=region('3子',box=(300,80,420,110))
+        provider=Mock(online=False,identity='unit-empty-fuku',engine_name='MockOffline')
+        manager=self.manager(provider=provider,ocr=FakeOCR([false_positive,second_false_positive]))
+
+        result=manager.run()
+
+        self.assertEqual((result['completed'],result['fallback_original']),(1,0))
+        provider.translate.assert_not_called()
+        self.assertEqual(file_digest(manager.destination(source)),file_digest(source))
+        metadata=json.loads(manager.cache.connection.execute(
+            "SELECT value FROM cache WHERE kind='metadata'").fetchone()[0])
+        self.assertTrue(metadata['no_text_to_translate'])
+        self.assertTrue(any('2 vùng OCR' in warning and 'mask' in warning for warning in metadata['warnings']))
+
+    def test_fuku_with_nonempty_mask_is_not_skipped(self):
+        from PIL import Image
+        import numpy as np
+        from core.imaging import EMPTY_MASK_FALSE_POSITIVE_TEXTS, skip_empty_mask_false_positives
+
+        image=Image.new('RGB',(100,80),'white')
+        mask=np.zeros((80,100),dtype=np.uint8)
+        mask[25:45,30:50]=255
+        for text in EMPTY_MASK_FALSE_POSITIVE_TEXTS:
+            with self.subTest(text=text):
+                item=region(text,box=(20,20,80,60))
+                with patch('core.imaging.build_mask',return_value=mask):
+                    kept,skipped=skip_empty_mask_false_positives(image,[item],Options())
+                self.assertEqual(kept,[item])
+                self.assertEqual(skipped,0)
 
     def test_ambiguous_identical_regions_are_not_removed(self):
         source=self.image();rule=self.rule(source)

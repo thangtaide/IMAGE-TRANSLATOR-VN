@@ -12,8 +12,11 @@ from typing import Callable
 from uuid import uuid4
 
 import numpy as np
+from PIL import Image
 
-from core.imaging import IMAGING_REVISION, SUPPORTED, TextRenderer, atomic_save, default_font, erase_text, open_image
+from core.imaging import (EMPTY_MASK_FALSE_POSITIVE_TEXTS, IMAGING_REVISION, SUPPORTED,
+                          TextRenderer, atomic_save, default_font,
+                          erase_text, open_image, skip_empty_mask_false_positives)
 from core.ocr import PaddleOCREngine
 from core.ocr_overrides import OCRRegionOverrides
 from core.paths import ROOT
@@ -369,15 +372,44 @@ class ProcessingManager:
         regions, receipts = registry.apply(regions, rules)
         if receipts:
             warnings.append(f'Đã bỏ qua {len(receipts)} vùng OCR giả theo evidence/hash/polygon; cache OCR gốc giữ nguyên.')
+        # Small credits, email addresses and promotional text commonly sit at
+        # page edges. Treat these as artwork: retain their pixels, and keep
+        # their boxes out of layout obstacles so translated dialogue may use
+        # the surrounding space without erasing or translating the credits.
+        with Image.open(path) as edge_image:
+            edge_size = edge_image.size
+        edge_art = [r for r in regions if self._is_edge_art_text(r, edge_size)]
+        if edge_art:
+            regions = [r for r in regions if r not in edge_art]
+            warnings.append(f'Giữ nguyên {len(edge_art)} vùng chữ nhỏ sát mép ảnh như ảnh nền; không xóa hoặc dịch.')
         preserved = [r for r in regions if not any(c.isalpha() for c in r.text)]
         regions = [r for r in regions if any(c.isalpha() for c in r.text)]
         if preserved:
             warnings.append(f'Giữ nguyên {len(preserved)} vùng chỉ có số/ký hiệu; không xóa/chèn lại.')
         return regions, warnings, preserved, receipts
 
+    def load_effective_ocr_page(self, path, source_hash, ocr_identity, image=None):
+        """Return the same filtered OCR region set to preflight and render paths."""
+        regions, warnings, preserved, receipts = self.load_ocr_page(path, source_hash, ocr_identity)
+        if any(region.text.strip() in EMPTY_MASK_FALSE_POSITIVE_TEXTS for region in regions):
+            image = image or open_image(path)
+            regions, skipped = skip_empty_mask_false_positives(image, regions, self.options)
+            if skipped:
+                warnings.append(f'Bỏ qua {skipped} vùng OCR trang trí đã biết vì mask riêng của vùng rỗng; các vùng chữ khác vẫn được xử lý bình thường.')
+        return regions, warnings, preserved, receipts
+
+    @staticmethod
+    def _is_edge_art_text(region, image_size):
+        """Recognize tiny perimeter credits as artwork, not comic dialogue."""
+        width, height = image_size
+        x0, y0, x1, y1 = region.box
+        box_w, box_h = x1-x0, y1-y0
+        edge = min(x0, y0, width-x1, height-y1)
+        return edge <= 36 and box_w <= 180 and box_h <= 36
+
     def fallback_original(self, path: Path, destination: Path, expected_hash: str) -> Path:
         """Publish a verified byte-for-byte original under a separate immutable name."""
-        target = destination.with_name(destination.stem + '.fallback-original' + path.suffix.lower())
+        target = destination.with_name(destination.stem + '.fallback-original' + path.suffix)
         return self._copy_original(path, target, expected_hash)
 
     def _copy_original(self, path: Path, target: Path, expected_hash: str, before_publish=None) -> Path:
@@ -449,16 +481,33 @@ class ProcessingManager:
 
     def destination(self, path: Path) -> Path:
         relative = path.relative_to(self.source)
-        suffix = path.suffix.lower() if self.options.output_format == 'original' else '.' + self.options.output_format
-        stem = path.stem if self.options.output_format == 'original' else path.name
+        suffix = path.suffix if self.options.output_format == 'original' else '.' + self.options.output_format
+        stem = path.stem
         if not self.options.preserve_structure:
             stem += '__' + digest(str(relative))[:8]
-        # Include job identity: different providers/configs never clobber earlier work.
-        name = stem + '.vi-' + self.job_id[:8] + suffix
-        destination = self.output / (relative.parent if self.options.preserve_structure else Path()) / name
+        # Keep the image's recognizable source name; output folders distinguish runs.
+        name = stem + suffix
+        relative_parent = relative.parent if self.options.preserve_structure else Path()
+        destination = self.output / relative_parent / name
+        if destination.resolve() == path.resolve() or not destination.resolve().is_relative_to(self.output):
+            raise ValueError('Đường dẫn đầu ra không an toàn')
+        if destination.is_file() and self.job_id:
+            known = self.cache.get('output-hash', str(destination))
+            if known == file_digest(destination) and not self._current_run_owns_output(path, destination):
+                # A new recipe must preserve previous output and its resume receipt.
+                destination = self.output / 'runs' / self.job_id[:16] / relative_parent / name
         if destination.resolve() == path.resolve() or not destination.resolve().is_relative_to(self.output):
             raise ValueError('Đường dẫn đầu ra không an toàn')
         return destination
+
+    def _current_run_owns_output(self, path: Path, destination: Path) -> bool:
+        output = str(destination)
+        page = next((item for item in (self.journal or {}).get('pages', [])
+                     if item.get('path') == str(path)), None)
+        if page and page.get('state') in ('publishing', 'done') and page.get('output') == output:
+            return True
+        receipt = self.cache.item(self.job_id, str(path))
+        return bool(receipt and receipt.get('status') == 'done' and receipt.get('output') == output)
 
     def event(self, path: Path | None, stage: str, percent: int, index: int, total: int, **extra) -> None:
         elapsed = time.monotonic() - self.started
@@ -637,7 +686,8 @@ class ProcessingManager:
                     stage = 'OCR'
                     self.event(path, 'OCR', 5, index+1, len(files))
                     image = open_image(path)
-                    regions, warnings, preserved_regions, override_receipts = self.load_ocr_page(path, original_hash, ocr_identity)
+                    regions, warnings, preserved_regions, override_receipts = self.load_effective_ocr_page(
+                        path, original_hash, ocr_identity, image)
                     self.resume_store.page(self.journal, path, ocr_ready=True)
                     self.control.checkpoint()
                     self.event(path, 'Dịch', 30, index+1, len(files), language=', '.join(sorted({r.language for r in regions})))

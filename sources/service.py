@@ -284,7 +284,7 @@ class LocalComicJob:
                             destination = contained(self.output, safe_name(self.comic.title, self.comic.comic_id),
                                 f'{chapter.order_index + 1:04d}_' + safe_name(chapter.chapter_title, chapter.chapter_id),
                                 'run_' + receipt_job_id[:16], *(['original'] if fallback else []),
-                                f'{index:04d}' + Path(event['output']).suffix)
+                                Path(event['output']).name)
                             try:
                                 checksum = publish_image(Path(event['output']), destination, self.control,
                                                          (page['width'], page['height']))
@@ -311,7 +311,7 @@ class LocalComicJob:
                                     saved_original = manager.fallback_original(original, manager.destination(original), page['sha256'])
                                     fallback_path = contained(self.output, safe_name(self.comic.title, self.comic.comic_id),
                                         f'{chapter.order_index + 1:04d}_' + safe_name(chapter.chapter_title, chapter.chapter_id),
-                                        'run_' + manager.job_id[:16], 'original', f'{index:04d}' + original.suffix.lower())
+                                        'run_' + manager.job_id[:16], 'original', saved_original.name)
                                     checksum = publish_image(saved_original, fallback_path, self.control, (page['width'], page['height']))
                                     page.update(output=str(fallback_path), output_sha256=checksum, pipeline_output=str(saved_original),
                                                 pipeline_job_id=manager.job_id, output_status=FALLBACK_ORIGINAL)

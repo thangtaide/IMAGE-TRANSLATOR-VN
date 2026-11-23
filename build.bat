@@ -7,7 +7,6 @@ if not "%~1"=="" if /i not "%~1"=="--validated" goto usage
 if not exist logs mkdir logs
 if not exist .venv\Scripts\python.exe goto fail
 set ITVN_BUILD_NAME=ImageTranslatorVN
-if exist dist\ImageTranslatorVN\ImageTranslatorVN.exe for /f %%N in ('.venv\Scripts\python.exe scripts\build_name.py') do set ITVN_BUILD_NAME=%%N
 set ITVN_BUILD_LOG=logs\build-%ITVN_BUILD_NAME%.log
 echo Build mode: packaging only; application validation was not requested. > "%ITVN_BUILD_LOG%"
 if "%ITVN_VALIDATE_BUILD%"=="0" goto dependencies

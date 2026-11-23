@@ -1,5 +1,31 @@
 # Thư mục xuất ngoài project và build EXE — 10/11/2026
 
+## Oracle13: bản sửa 0152/0357/0373 — 18/11/2026
+
+EXE `dist/ImageTranslatorVN-20261117T172809147192Z/ImageTranslatorVN-20261117T172809147192Z.exe` đã build và replay ba ảnh thật PASS, GUI offscreen PASS. Giữ `_internal`, models và `overrides` ở project root; đóng EXE cũ trước khi mở bản mới. Source mở `run_source.bat`, `run.bat` có thể vẫn chọn baseline cũ. [Báo cáo sửa và ảnh đã xuất](ORACLE13_REPAIR_20261118.md).
+
+## Ưu tiên giữ cấu trúc nguồn — 17/11/2026
+
+Quy tắc này thay ưu tiên mở thành hai dòng ở bản trước: nguồn một dòng ưu tiên giữ một dòng và nới ngang; nguồn nhiều dòng ưu tiên số dòng tương ứng và nới chiều ngang/chiều cao cần thiết. Khi không đủ chỗ mới dùng wrap/layout dự phòng. Không cắt nội dung, không vượt ảnh/alpha hoặc đè vùng OCR khác/chữ được bảo vệ. Vẫn có đệm 10px theo chiều cao font cho khung được nới.
+
+Số dòng lấy từ dấu xuống dòng OCR và các hàng box; cache cũ đã gộp dòng bằng dấu cách thì phải ước lượng từ hình dạng hộp và lượng chữ. Đây là ưu tiên hình học, không đảm bảo khôi phục chính xác mọi dòng gốc. Chữ/đoạn dịch quá ngắn có thể cần ít dòng hơn nguồn. Không thay thuật toán OCR hoặc bản dịch trong cache.
+
+EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261117T154114722381Z.exe`. Giữ `_internal`, đóng EXE cũ trước khi dùng; `run_source.bat` cũng dùng source mới. `run.bat` vẫn có thể mở EXE baseline. 146 test liên quan PASS, 1 SKIP; EXE replay 5 fixture cấu trúc PASS, GUI offscreen và OCR+Argos E2E thật trên ảnh tổng hợp PASS. [Báo cáo](SOURCE_STRUCTURE_LAYOUT_20261117.md).
+
+## EXE đã xác minh — 17/11/2026
+
+Mở `dist/ImageTranslatorVN-20261117T151253787737Z/ImageTranslatorVN-20261117T151253787737Z.exe`; giữ nguyên thư mục `_internal` bên cạnh và models ở project/models. Đóng ứng dụng cũ trước khi dùng bản này; `run.bat` có thể vẫn mở EXE baseline trong dist/ImageTranslatorVN. Source mới mở bằng `run_source.bat`.
+
+Build.bat thành công. EXE frozen replay ba ảnh lỗi thật và ba fixture khung hai dòng size10/24/40: **6/6 PASS** (`output/erase-layout-20261117/frozen-report.json`). Đây là replay bằng OCR/target đã lưu, không OCR/dịch lại. GUI offscreen EXE PASS (`logs/gui-smoke-20261117T151604Z-4543eb/`). EXE OCR+Argos E2E thật trên ảnh tổng hợp PASS (`output/e2e-validation/20261117T151611Z-52b9a8/`). Chưa kiểm desktop vật lý hoặc đầy đủ bộ truyện bằng EXE.
+
+Bảo toàn cuối: snapshot205/205 file nguyên hash; snapshot bổ sung2620/2620 file ảnh/dữ liệu cây Oracle nguyên hash. `output/erase-layout-20261117/preservation-final.json`. Không thay đổi DB, config, journal, ảnh nguồn, kết quả cũ hoặc EXE baseline.
+
+[Báo cáo sửa mask và khung hai dòng](ERASE_TWO_LINES_20261117.md).
+
+## Môi trường máy hiện tại — 17/11/2026
+
+Checkout `C:\Workspace\WebLocal\IMAGE-TRANSLATOR-VN` đã có `.venv` Python 3.10.9, requirements và PyInstaller 6.12.0; pip check và import audit PASS. Chạy `.\build.bat` trong PowerShell tại checkout này. Chưa đóng gói hoặc xác minh EXE trong lượt setup; chưa cài model. Xem [báo cáo setup](SETUP_20261117.md).
+
 ## Renderer cho phép lấn nền 0252/0257 — 14/11/2026
 
 EXE mới: `dist/ImageTranslatorVN-20261113T185906439443Z/ImageTranslatorVN-20261113T185906439443Z.exe`.

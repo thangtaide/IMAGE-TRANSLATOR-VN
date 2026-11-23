@@ -100,7 +100,7 @@ class ReadableLayoutTests(unittest.TestCase):
         output=renderer.render(image,[region((0,0,150,40)),region((180,80,183,83))],
             ['Đọc được','Không được cắt mất câu này'])
         self.assertEqual(output.size,image.size)
-        self.assertEqual(renderer.last_layout[1]['layout_strategy'],'background-overlap-wrap')
+        self.assertEqual(renderer.last_layout[1]['layout_strategy'],'source-structure-horizontal')
         self.assertEqual(renderer.last_layout[1]['wrapped'].split(),'Không được cắt mất câu này'.split())
         self.assertFalse(renderer._intersects(renderer.last_layout[0]['paint_box'],renderer.last_layout[1]['paint_box']))
 

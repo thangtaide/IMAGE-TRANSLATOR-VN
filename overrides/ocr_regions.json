@@ -29,6 +29,90 @@
       "source_relative_path": "cache/online_comics/kuaikanmanhua/6677/chapter_274872/0074.jpg",
       "reason": "Đối chiếu ảnh nguồn: hoa văn rèm, không phải văn bản.",
       "evidence": "docs/NUMERIC_INTEGRITY_INVESTIGATION.md; ảnh nguồn đã đối chiếu polygon, xác nhận trong nhiệm vụ Stage 2."
+    },
+    {
+      "id": "oracle13-pillar-decoration-0152",
+      "version": 1,
+      "enabled": true,
+      "action": "SKIP_FALSE_POSITIVE_REGION",
+      "image_sha256": "7eceefc0180d4fb051809f40b8b4e500a025cbeab2f38c949a093feb21bd5fc7",
+      "text": "福",
+      "polygon": [
+        [
+          467,
+          30
+        ],
+        [
+          478,
+          30
+        ],
+        [
+          478,
+          53
+        ],
+        [
+          467,
+          53
+        ]
+      ],
+      "reason": "Đối chiếu ảnh gốc và crop: hoa văn/cạnh cột đỏ, không phải chữ thoại. Giữ nguyên nét trang trí; không xóa hoặc dịch thành Hừ.",
+      "evidence": "docs/ORACLE13_REPAIR_20261118.md; output/oracle13-repair-20261118/0152/ocr.png"
+    },
+    {
+      "id": "oracle-chap17-0161-wall-pattern",
+      "version": 1,
+      "enabled": true,
+      "action": "SKIP_FALSE_POSITIVE_REGION",
+      "image_sha256": "c0c2901d987401e581a91d4d99afbc295538eb869485687729cf09684146b23d",
+      "text": "福",
+      "polygon": [
+        [
+          661,
+          375
+        ],
+        [
+          673,
+          375
+        ],
+        [
+          673,
+          391
+        ],
+        [
+          661,
+          391
+        ]
+      ],
+      "reason": "Đối chiếu ảnh/crop: hoa văn tường phía sau nhân vật, không phải chữ; bỏ vùng OCR giả để không tạo mask rỗng.",
+      "evidence": "docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md; output/chap17-0161-review/ocr-overlay.png"
+    },
+    {
+      "id": "oracle-s4-chap42-0023-watermark-zgw",
+      "version": 1,
+      "enabled": true,
+      "action": "SKIP_FALSE_POSITIVE_REGION",
+      "image_sha256": "3872f8de914b62167f98d491a4e99d159ddbaf49b9e10905980f2b372dda5ace",
+      "text": "zgw",
+      "polygon": [
+        [
+          100,
+          529
+        ],
+        [
+          131,
+          529
+        ],
+        [
+          131,
+          543
+        ],
+        [
+          100,
+          543
+        ]
+      ],
+      "reason": "Watermark/credit OCR at the lower-left; its isolated mask is empty and it is artwork, not dialogue.",
+      "evidence": "Reviewed the source image and cached OCR polygon; exact-hash rule removes only this region."
     }
   ]
 }

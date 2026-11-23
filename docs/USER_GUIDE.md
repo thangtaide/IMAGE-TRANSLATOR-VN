@@ -1,4 +1,42 @@
+## Tên file ảnh dịch — 24/11/2026
+
+Ảnh dịch thành công giữ tên ảnh nguồn, không gắn `.vi-<job-id>`. Nếu kết quả cùng tên đã được tool ghi nhận từ một lần chạy khác, lần dịch mới lưu ở `runs/<job-id>/` để bảo toàn bản trước. File có sẵn không có receipt hợp lệ hoặc đã bị chỉnh sửa không bị ghi đè.
+
+Ảnh fallback vẫn đánh dấu cuối tên, ví dụ `page.fallback-original.jpg`. Bản fallback trong kết quả chương vẫn nằm trong thư mục `original` và cũng có hậu tố này.
+## AGY INVALID_RESPONSE và build mới — 24/11/2026
+
+Nếu gặp `INVALID_RESPONSE` với `JSON_PARSE / Extra data`, cập nhật build mới. Bản sửa chỉ nhận dạng protocol kết thúc `ERROR` rồi `DONE` khi structured output cuối xác nhận đúng schema và nội dung; phản hồi thiếu bằng chứng vẫn báo lỗi. Không tự gửi lại request cũ. Binary mới nằm tại `dist/ImageTranslatorVN/ImageTranslatorVN.exe`; build sau dùng lại và ghi đè thư mục này. Đóng ứng dụng trước khi build để Windows nhả file. GUI smoke PASS; OCR/MT E2E trong EXE chưa được xác nhận bởi smoke này.
 # Hướng dẫn sử dụng Image Translator VN
+
+## Bản mới nhất — sửa Oracle Chap 17 ảnh 0161 — 24/11/2026
+
+Mở EXE `dist/ImageTranslatorVN/ImageTranslatorVN.exe` bằng `run.bat` hoặc
+`run_updated.bat`; giữ nguyên `_internal`, `models` và thư mục `overrides` ở
+project root. Rule OCR có bằng chứng theo hash/polygon sửa false positive của
+ảnh 0161. Ảnh đã được OCR Paddle thật, xóa chữ, dịch và render vào
+`Manga/Oracle/Chap 17`; fallback 0161 đã được dọn. 31 regression liên quan và
+GUI smoke EXE PASS; GUI smoke không thay thế OCR/translation E2E frozen.
+Xem [báo cáo sửa ảnh](ORACLE_P2_CHAP17_0161_REPAIR_20261124.md).
+
+## Bản sửa nhãn sát thoại và chữ trắng nền sáng — 18/11/2026
+
+Renderer giữ nhãn nhỏ và thoại dài thành các cụm riêng khi chúng chỉ giao vài pixel; có thể ghép hai hàng nhãn quá thấp thành khung chung để tránh chặn lẫn nhau. Vẫn ưu tiên giữ cấu trúc và đủ nội dung, không giảm thấp hơn font_min hoặc vẽ chồng vùng chữ khác. Mask bổ sung nét trắng trên nền trung độ không có viền đen; vùng phục hồi nền vẫn có thể nhòe.
+
+Ba ảnh Oracle13 đã sửa bằng bản dịch thủ công, không dùng AGY; rule bỏ OCR giả chỉ khớp đúng hash/polygon đã xác minh. Giữ thư mục `overrides` ở project root khi dùng bản EXE mới. Source mở bằng `run_source.bat`; đường dẫn EXE và bằng chứng xem [báo cáo](ORACLE13_REPAIR_20261118.md).
+
+## Ưu tiên giữ cấu trúc nguồn — 17/11/2026
+
+Quy tắc này thay ưu tiên mở thành hai dòng ở bản trước: nguồn một dòng ưu tiên giữ một dòng và nới ngang; nguồn nhiều dòng ưu tiên số dòng tương ứng và nới chiều ngang/chiều cao cần thiết. Khi không đủ chỗ mới dùng wrap/layout dự phòng. Không cắt nội dung, không vượt ảnh/alpha hoặc đè vùng OCR khác/chữ được bảo vệ. Vẫn có đệm 10px theo chiều cao font cho khung được nới.
+
+Số dòng lấy từ dấu xuống dòng OCR và các hàng box; cache cũ đã gộp dòng bằng dấu cách thì phải ước lượng từ hình dạng hộp và lượng chữ. Đây là ưu tiên hình học, không đảm bảo khôi phục chính xác mọi dòng gốc. Chữ/đoạn dịch quá ngắn có thể cần ít dòng hơn nguồn. Không thay thuật toán OCR hoặc bản dịch trong cache.
+
+EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261117T154114722381Z.exe`. Giữ `_internal`, đóng EXE cũ trước khi dùng; `run_source.bat` cũng dùng source mới. `run.bat` vẫn có thể mở EXE baseline. 146 test liên quan PASS, 1 SKIP; EXE replay 5 fixture cấu trúc PASS, GUI offscreen và OCR+Argos E2E thật trên ảnh tổng hợp PASS. [Báo cáo](SOURCE_STRUCTURE_LAYOUT_20261117.md).
+
+## Xóa watermark xám và khung hai dòng — 17/11/2026
+
+Renderer tự thử nới chiều cao để giữ cỡ chữ lớn hơn trước khi thu nhỏ. Khung hai dòng dùng ascent + descent của font, cộng viền chữ mỗi dòng, khoảng cách dòng và 10 px đệm; không lấy đơn giản 2 × font size. Với Noto Sans size 10, stroke 1, line spacing hiệu dụng 2, chiều cao dự phòng là 44 px. Phải đủ chiều ngang để xuống đúng hai dòng; giới hạn mép ảnh, alpha và các vùng OCR/chữ cần giữ vẫn áp dụng. Nếu không đủ chỗ, thử bố trí cũ rồi báo lỗi an toàn, không bỏ từ.
+
+Bộ xóa chữ bổ sung nhận diện nét xám viền tối theo tương phản cục bộ. Chữ không được OCR phát hiện vẫn có thể còn trên ảnh; xóa chữ không đồng nghĩa phục dựng nền hoàn hảo. Source dùng `run_source.bat`, EXE dùng bản mới ghi trong [báo cáo](ERASE_TWO_LINES_20261117.md); EXE đã mở không tự cập nhật.
 
 ## ToonCN qua Chrome cá nhân
 
@@ -431,9 +469,16 @@ chỉ chọn trang111; không tự tải CDN. Bản dịch đúng cho trang111 c
 
 Override OCR nằm ở `overrides/ocr_regions.json` cạnh source/data root, không ở
 cache OCR. Mỗi mục có id/version, hash ảnh, text/polygon chính xác, action,
-reason/evidence và `enabled`. Profile hiện chỉ có vùng hoa văn đã xác minh.
+reason/evidence và `enabled`. Profile chỉ chứa vùng hoa văn/false positive đã
+xác minh theo từng ảnh; ví dụ hoa văn tường OCR nhầm `福` trong Oracle Chap 17
+ảnh 0161.
 Tắt/thu hồi bằng `enabled=false`; đổi phiên bản khi sửa bằng chứng. Không dùng
 profile để bỏ chữ khó dịch. Không có editor vùng OCR trong GUI ở Stage2.
+
+Ngoài override theo hash/polygon, pipeline có danh sách hẹp các chuỗi OCR đã
+xác minh là hoa văn: `福` và `3子`. Chỉ bỏ một vùng thuộc danh sách khi mask
+riêng của vùng rỗng; nếu mask có nét thì vẫn dịch/xóa như văn bản. Các chuỗi
+khác vẫn giữ fail-safe `TEXT_REMOVAL_FAILED` khi mask rỗng.
 
 Hash/polygon không khớp gây diagnostic/fallback, không chọn vùng gần giống.
 Locator tương đối chỉ định đúng ảnh để phát hiện hash bị đổi; không hardcode
@@ -610,3 +655,5 @@ AGY khác. Một trang chưa đủ mọi vùng hợp lệ sẽ không được i
 Giữ cả database và thư mục journal bên cạnh khi sao lưu. Không xóa journal hoặc
 cache để chữa lỗi resume. Job lịch sử chưa có journal không tự được chuyển đổi.
 Bốn EXE cũ không chứa Stage3C; dùng source, chưa có build mới.
+
+

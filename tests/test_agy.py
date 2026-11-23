@@ -14,7 +14,8 @@ from core.pipeline import JobControl, NumericMismatchError, ProcessingManager, T
 from core.storage import TranslationCache, file_digest
 from core.types import CancelledError, OCRResult, Options
 from providers.agy import (AGYProvider, MODE, REQUIRED_FLAGS, SESSION_SETTINGS, child_environment,
-                           check_automatic_extensions, parse_response, protocol_metadata, run_bounded, strict_json)
+                           check_automatic_extensions, output_schema, parse_response, protocol_metadata,
+                           run_bounded, strict_json)
 from providers.online import OnlineProviderError, ProviderSuspended
 
 
@@ -114,6 +115,34 @@ class AGYTests(unittest.TestCase):
             envelope([{'id': 'r0', 'text': 'A'}], response='null')]:
             with self.assertRaises(OnlineProviderError):
                 parse_response(value, ['r0'], 0)
+
+    def test_recovers_final_structured_json_after_failed_finish(self):
+        ids=['r0','r1']
+        first={'translations':[{'id':'r0','text':'draft A'},{'id':'r1','text':'draft B'}]}
+        final={'translations':[{'id':'r0','text':'Xin chào'},{'id':'r1','text':'Tạm biệt'}]}
+        events=[{'event':'step_update','step_update':{'step_type':'finish','state':'ERROR'}},
+                {'event':'step_update','step_update':{'step_type':'agent_response','state':'DONE'}},
+                {'event':'step_update','step_update':{'step_type':'finish','state':'DONE'}},
+                {'event':'result','result':{'status':'SUCCESS','num_turns':1,
+                    'response':json.dumps(first,ensure_ascii=False)+json.dumps(final,ensure_ascii=False),
+                    'structured_output':final,'json_schema':output_schema(ids)}}]
+        stdout='\n'.join(json.dumps(event,ensure_ascii=False) for event in events).encode('utf-8')
+        self.assertEqual(parse_response(stdout,ids,0),['Xin chào','Tạm biệt'])
+
+    def test_concatenated_json_recovery_requires_terminal_evidence(self):
+        ids=['r0']; first={'translations':[{'id':'r0','text':'Draft'}]}
+        final={'translations':[{'id':'r0','text':'Ready'}]}
+        def output(finish_states=('ERROR','DONE'),structured=None,tail=''):
+            events=[{'event':'step_update','step_update':{'step_type':'finish','state':state}}
+                    for state in finish_states]
+            events.append({'event':'result','result':{'status':'SUCCESS','num_turns':1,
+                'response':json.dumps(first)+json.dumps(final)+tail,
+                'structured_output':final if structured is None else structured,
+                'json_schema':output_schema(ids)}})
+            return '\n'.join(json.dumps(event) for event in events).encode()
+        for bad in [output(('DONE',)), output(structured=first), output(tail=json.dumps(final))]:
+            with self.subTest(stdout_size=len(bad)), self.assertRaises(OnlineProviderError):
+                parse_response(bad,ids,0)
 
     def test_duplicate_json_keys_and_nonfinite_values_rejected(self):
         for text in ['{"a":1,"a":2}', '{"x":NaN}', '{"x":Infinity}']:

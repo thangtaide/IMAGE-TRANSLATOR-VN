@@ -41,16 +41,55 @@ REQUIRED_FLAGS = ('--input-format', '--output-format', '--json-schema', '--setti
                   '--disable-slash-commands', '--print-timeout', '--model')
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, item in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON key')
+        result[key] = item
+    return result
+
+
 def strict_json(value: str):
-    def unique(pairs):
-        result = {}
-        for key, item in pairs:
-            if key in result:
-                raise ValueError('Duplicate JSON key')
-            result[key] = item
-        return result
-    return json.loads(value, object_pairs_hook=unique,
+    return json.loads(value, object_pairs_hook=_unique_json_object,
                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Non-finite JSON')))
+
+
+def _accept_final_json_after_failed_finish(response, events, result, expected_ids, *, whole):
+    """Accept the CLI's final structured result after one failed finish attempt.
+
+    Some AGY CLI runs concatenate the failed candidate and the final candidate
+    into result.response. Recovery is allowed only for exactly two strict JSON
+    objects, an ERROR->DONE finish sequence, and exact equality with the
+    terminal structured_output and requested schema. All translation ID/content
+    validation remains in the caller.
+    """
+    if not isinstance(response, str) or result.get('json_schema') != output_schema(expected_ids, whole=whole):
+        return None
+    finishes = [event['step_update'].get('state') for event in events
+                if isinstance(event, dict) and event.get('event') == 'step_update'
+                and isinstance(event.get('step_update'), dict)
+                and event['step_update'].get('step_type') == 'finish']
+    if 'ERROR' not in finishes or not finishes or finishes[-1] != 'DONE':
+        return None
+    decoder = json.JSONDecoder(object_pairs_hook=_unique_json_object,
+        parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Non-finite JSON')))
+    candidates, offset = [], 0
+    try:
+        while offset < len(response):
+            while offset < len(response) and response[offset].isspace():
+                offset += 1
+            if offset == len(response):
+                break
+            value, offset = decoder.raw_decode(response, offset)
+            candidates.append(value)
+            if len(candidates) > 2:
+                return None
+    except (ValueError, TypeError):
+        return None
+    if len(candidates) != 2 or result.get('structured_output') != candidates[-1]:
+        return None
+    return candidates[-1]
 
 
 def find_agy(configured: str = '') -> Path:
@@ -449,7 +488,13 @@ def _parse_response_legacy(stdout: bytes, expected_ids: list[str], exit_code: in
         value = result.get('response')
         if not isinstance(value, str):
             raise ValueError('Missing response string')
-        data = strict_json(value)
+        try:
+            data = strict_json(value)
+        except ValueError:
+            data = _accept_final_json_after_failed_finish(
+                value, events, result, expected_ids, whole=whole)
+            if data is None:
+                raise
         if not isinstance(data, dict) or set(data) != {'translations'}:
             raise ValueError('Schema mismatch')
         rows = data['translations']

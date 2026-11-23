@@ -1,5 +1,21 @@
 # Báo cáo cài đặt Image Translator VN
 
+## Cài đủ OCR, dịch Offline và font — 17/11/2026
+
+- Dùng lại `.venv` Python 3.10.9; không nâng cấp requirements. Audit thực tế: imports 16/16, pins 18/18, Ready True; pip check PASS.
+- Đã tải đủ 12/12 model trong CATALOG qua model manager: 8 OCR (det-ch/en/ml, cls, rec-zh/zt/ko/en), 4 Argos (en→vi, zh/zt/ko→en). Kiểm tra cấu trúc và receipt SHA-256 PASS cho tất cả.
+- Đã tải NotoSans-Regular.ttf và OFL.txt bằng script của dự án.
+- GUI Qt offscreen smoke PASS; OCR Trung giản thể → Argos → mask/inpaint/render/export trên fixture tổng hợp PASS thật, không mock. Không kiểm chứng desktop bằng mắt hoặc build EXE.
+- Anh/phồn thể/Hàn đều nạp model và suy luận OCR/dịch được. Đây chỉ là kiểm tra chạy: OCR Hàn sai rõ trên fixture; bản dịch Anh/phồn thể mất nội dung. Không coi PASS kỹ thuật là đạt chất lượng.
+- M2M100 là provider tùy chọn chưa có weights/convert; không cần cho Argos mặc định. Chưa thiết lập tài khoản/key dịch AI; không gọi API hoặc dịch vụ tính phí.
+- Mở `run_source.bat` để dùng source; chọn ngôn ngữ cụ thể và Offline Argos. Chi tiết: [báo cáo model](docs/SETUP_MODELS_20261117.md).
+- Evidence: `logs/setup-models-download-20261117.log`, `logs/install-audit-20261117T144928Z/`, `logs/gui-smoke-20261117T144953Z-465819/`, `output/e2e-validation/20261117T145003Z-021a74/`, `logs/setup-models-20261117-verified/`.
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Setup máy hiện tại — 17/11/2026
+
+Đã tạo `.venv` Python 3.10.9 x64 tại checkout hiện tại, cài requirements và setuptools 80.9.0. Pip check PASS; import audit 16/16, pins 18/18, Ready True; PyInstaller 6.12.0 chạy được. Chưa build, chạy GUI/test suite hoặc tải model. Xem [báo cáo setup](docs/SETUP_20261117.md), evidence `logs/install-audit-20261117T123538Z/`.
+
 ## Setup máy mới — 10/11/2026, installation only
 
 Gốc người dùng chọn: `D:\WebLocal\IMAGE-TRANSLATOR-VN-main`. Python 3.10.9 x64

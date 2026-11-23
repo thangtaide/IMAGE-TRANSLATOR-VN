@@ -14,7 +14,8 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v5-corner-trim'
+IMAGING_REVISION = 'readable-outline-layout-v11-empty-mask-false-positives'
+EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
 
 
 class TextRemovalError(ValueError):
@@ -47,11 +48,11 @@ def open_image(path: Path) -> Image.Image:
         return image.convert('RGBA' if 'A' in image.getbands() or 'transparency' in image.info else 'RGB')
 
 
-def _outlined_glyph_mask(rgb, polygon, scale, image_edges):
+def _outlined_glyph_mask(rgb, polygon, scale, image_edges, *, light_threshold=200, faint=False):
     """Local light seeds plus dark outline/shadow; never fill a whole OCR box."""
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    light = ((gray >= 200) & (rgb.max(2).astype(int)-rgb.min(2) <= 55)).astype(np.uint8)*255
-    dark = (gray <= 90).astype(np.uint8)*255
+    light = ((gray >= light_threshold) & (rgb.max(2).astype(int)-rgb.min(2) <= 55)).astype(np.uint8)*255
+    dark = (gray <= min(90, light_threshold-25)).astype(np.uint8)*255
     radius = max(3, min(8, round(scale*.25)))
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*radius+1,2*radius+1))
     support_radius = max(3, min(8, round(scale*.18)))
@@ -67,7 +68,7 @@ def _outlined_glyph_mask(rgb, polygon, scale, image_edges):
         crosses = ((x == 0 and not image_edges[0]) or (y == 0 and not image_edges[1]) or
             (x+width == gray.shape[1] and not image_edges[2]) or
             (y+height == gray.shape[0] and not image_edges[3]))
-        if crosses or area < 3 or height > scale*1.5 or area > support_pixels*.65:
+        if crosses or area < 3 or height > scale*(2 if faint else 1.5) or area > support_pixels*(.9 if faint else .65):
             continue
         component = labels == label
         if np.count_nonzero(polygon[component]) < area*.35 or np.count_nonzero(near_dark[component]) < area*.55:
@@ -79,6 +80,59 @@ def _outlined_glyph_mask(rgb, polygon, scale, image_edges):
         filled[(halo > 0) & (gray <= 110)] = 255
         selected |= cv2.dilate(filled,np.ones((3,3),np.uint8))
     return selected
+
+
+def _faint_outline_mask(rgb, region):
+    """Recover gray outlined glyphs missed by the white-body detector.
+
+    A wider inspection ROI keeps neighbouring letters from being mistaken for
+    artwork crossing the crop. Seeds still need polygon support, dark contrast,
+    component size limits and must not cross an internal ROI edge.
+    """
+    x0,y0,x1,y1 = region.box
+    scale = max(1,min(x1-x0,y1-y0))
+    margin = max(16,min(40,scale))
+    x0,y0 = max(0,x0-margin),max(0,y0-margin)
+    x1,y1 = min(rgb.shape[1],x1+margin+1),min(rgb.shape[0],y1+margin+1)
+    patch = rgb[y0:y1,x0:x1]
+    if patch.size == 0:
+        return None
+    polygon = np.zeros(patch.shape[:2],np.uint8)
+    cv2.fillPoly(polygon,[np.round(region.polygon).astype(np.int32)-[x0,y0]],255)
+    gray = cv2.cvtColor(patch,cv2.COLOR_RGB2GRAY)
+    values = gray[polygon>0]
+    if not values.size or np.percentile(values,90)-np.percentile(values,10)<25:
+        return None
+    # Faded watermark outlines have mid-gray bodies, not merely a few bright
+    # pixels at their tips. Split the actual local tones instead of using a
+    # high percentile, which leaves most letters behind after inpainting.
+    threshold,_ = cv2.threshold(values.reshape(-1,1),0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+    threshold = int(np.clip(threshold+1,45,180))
+    if np.percentile(values,90)>=200:
+        return None  # The normal light/dark text path already handles this.
+    selected = _outlined_glyph_mask(patch,polygon,scale,
+        (x0==0,y0==0,x1==rgb.shape[1],y1==rgb.shape[0]),light_threshold=threshold,faint=True)
+    return (x0,y0,x1,y1),selected
+
+
+def _bright_contrast_glyph_mask(rgb,polygon,scale,image_edges):
+    """White strokes on midtone scenery need contrast, not a black outline."""
+    gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
+    radius=max(2,min(8,round(scale*.18)))
+    background=cv2.morphologyEx(gray,cv2.MORPH_OPEN,
+        cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*radius+1,2*radius+1)))
+    contrast=gray.astype(np.int16)-background.astype(np.int16)
+    seeds=((gray>=200)&(contrast>=28)&(rgb.max(2).astype(int)-rgb.min(2)<=70)).astype(np.uint8)*255
+    count,labels,stats,_=cv2.connectedComponentsWithStats(seeds,connectivity=8)
+    selected=np.zeros(gray.shape,np.uint8)
+    for label in range(1,count):
+        x,y,w,h,area=stats[label];component=labels==label
+        crosses=((x==0 and not image_edges[0]) or (y==0 and not image_edges[1]) or
+            (x+w==gray.shape[1] and not image_edges[2]) or (y+h==gray.shape[0] and not image_edges[3]))
+        if (crosses or area<3 or h>scale*1.5 or area>np.count_nonzero(polygon)*.65 or
+            (w>scale*8 and h<scale*.2) or np.count_nonzero(polygon[component])<area*.35):continue
+        selected[component]=255
+    return cv2.dilate(selected,np.ones((3,3),np.uint8))
 
 
 def build_mask(rgb: np.ndarray, regions: list[OCRResult], expansion: int = 1) -> np.ndarray:
@@ -129,8 +183,56 @@ def build_mask(rgb: np.ndarray, regions: list[OCRResult], expansion: int = 1) ->
         selected[protected > 0] = 0
         selected |= _outlined_glyph_mask(rgb[y0:y1,x0:x1],polygon_mask,scale,
             (x0 == 0,y0 == 0,x1 == rgb.shape[1],y1 == rgb.shape[0]))
+        selected |= _bright_contrast_glyph_mask(rgb[y0:y1,x0:x1],polygon_mask,scale,
+            (x0==0,y0==0,x1==rgb.shape[1],y1==rgb.shape[0]))
         mask[y0:y1, x0:x1] |= selected
+        fallback = _faint_outline_mask(rgb,region)
+        if fallback is not None:
+            (a,b,c,d),faint = fallback
+            mask[b:d,a:c] |= faint
     return mask
+
+
+def skip_empty_mask_false_positives(image: Image.Image, regions: list[OCRResult],
+                                    options: Options) -> tuple[list[OCRResult], int]:
+    """Skip evidenced OCR false positives only when their own erase mask is empty.
+
+    Other OCR text keeps the existing fail-safe behavior. A listed string with
+    visible mask pixels is retained and processed normally.
+    """
+    if not any(region.text.strip() in EMPTY_MASK_FALSE_POSITIVE_TEXTS for region in regions):
+        return regions, 0
+
+    custom_mask = None
+    rgb = None
+    if options.erase_mode == 'custom':
+        if not options.mask_path:
+            return regions, 0  # Let erase_text report the existing configuration error.
+        try:
+            with Image.open(options.mask_path) as mask_image:
+                if mask_image.size != image.size:
+                    return regions, 0  # Preserve the existing size validation error.
+                custom_mask = np.array(mask_image.convert('L'))
+        except (OSError, ValueError):
+            return regions, 0  # Preserve the existing unreadable-mask error.
+    else:
+        rgb = np.array(image.convert('RGB'))
+
+    kept = []
+    skipped = 0
+    for region in regions:
+        if region.text.strip() not in EMPTY_MASK_FALSE_POSITIVE_TEXTS:
+            kept.append(region)
+            continue
+        region_mask = custom_mask if custom_mask is not None else build_mask(rgb, [region], options.mask_expand)
+        x0, y0, x1, y1 = region.box
+        roi = region_mask[max(0, y0):min(region_mask.shape[0], y1 + 1),
+                          max(0, x0):min(region_mask.shape[1], x1 + 1)]
+        if roi.size and np.any(roi):
+            kept.append(region)
+        else:
+            skipped += 1
+    return kept, skipped
 
 
 def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -> Image.Image:
@@ -208,6 +310,112 @@ class TextRenderer:
                                               align=self.options.alignment, stroke_width=self.options.stroke)
                 if bbox[2]-bbox[0] <= width and bbox[3]-bbox[1] <= height:
                     return font, wrapped, spacing, bbox
+        return None
+
+    def _expand_two_lines(self, image, source_box, text, obstacles, draw, *, above_size=0):
+        """Reserve two full font lines plus 10 px before reducing readable type."""
+        x0,y0,x1,y1 = source_box
+        width = x1-x0
+        alpha = image.getchannel('A') if image.mode == 'RGBA' else None
+        for size in range(self.options.font_max,max(self.options.font_min,above_size+1)-1,-1):
+            font = ImageFont.truetype(str(self.font_path),size)
+            spacing = max(0,min(self.options.line_spacing,size//4))
+            wrapped = self._wrap(text,font,width-10,draw)
+            if wrapped is None or len(wrapped.splitlines()) != 2:
+                continue
+            ascent,descent = font.getmetrics()
+            bbox = draw.multiline_textbbox((0,0),wrapped,font=font,spacing=spacing,
+                align=self.options.alignment,stroke_width=self.options.stroke)
+            line_height = ascent+descent+2*self.options.stroke
+            height = max(y1-y0,2*line_height+spacing+10,math.ceil(bbox[3]-bbox[1])+10)
+            if height>image.height or bbox[2]-bbox[0]>width-10:
+                continue
+            positions = [(y0+y1-height)//2,y0,y1-height]
+            for start in dict.fromkeys(max(0,min(image.height-height,y)) for y in positions):
+                box = [x0,start,x1,start+height]
+                if not (start<=y0 and start+height>=y1):
+                    continue
+                if any(self._intersects(box,other) for other in obstacles):
+                    continue
+                if alpha is not None and alpha.crop(box).getextrema()!=(255,255):
+                    continue
+                return box,(font,wrapped,spacing,bbox)
+        return None
+
+    @staticmethod
+    def _source_line_count(regions):
+        """Estimate source rows from explicit breaks, OCR geometry and text mass.
+
+        Legacy OCR caches flattened grouped lines to spaces. Their row count
+        is therefore a geometric estimate, not a recovered exact transcript.
+        """
+        rows = []
+        for region in sorted(regions,key=lambda r:r.box[1]):
+            x0,y0,x1,y1 = region.box
+            explicit = len(region.text.splitlines())
+            units = sum(1 if ord(c)>0x2fff else .55 for c in region.text if not c.isspace())
+            count = max(1,explicit,round(math.sqrt(units*max(1,y1-y0)/max(1,x1-x0))))
+            for row in rows:
+                overlap = min(y1,row[1])-max(y0,row[0])
+                if overlap>=.5*min(y1-y0,row[1]-row[0]):
+                    row[:] = [min(y0,row[0]),max(y1,row[1]),max(count,row[2])]
+                    break
+            else:
+                rows.append([y0,y1,count])
+        return max(1,sum(row[2] for row in rows))
+
+    def _expand_source_structure(self,image,source_box,text,line_count,obstacles,draw):
+        """Keep source rows, widening before adding rows or shrinking the type."""
+        x0,y0,x1,y1 = source_box
+        original_width,original_height = x1-x0,y1-y0
+        # Keep type proportionate to the source rows, unless the configured
+        # minimum itself needs more height. Do not inflate every label to max.
+        ceiling = self.options.font_min
+        for size in range(self.options.font_max,self.options.font_min-1,-1):
+            ascent,descent = ImageFont.truetype(str(self.font_path),size).getmetrics()
+            if (ascent+descent+2*self.options.stroke)*line_count<=original_height:
+                ceiling = size
+                break
+        alpha = image.getchannel('A') if image.mode=='RGBA' else None
+        flat_text = ' '.join(text.split())
+        content = text if len(text.splitlines())==line_count else flat_text
+        for size in range(ceiling,self.options.font_min-1,-1):
+            font = ImageFont.truetype(str(self.font_path),size)
+            spacing = max(0,min(self.options.line_spacing,size//4))
+            # Find the narrowest greedy wrap needing no more source rows.
+            lo,hi = 1,image.width-10
+            while lo<hi:
+                mid = (lo+hi)//2
+                wrapped = self._wrap(content,font,mid,draw)
+                if wrapped is not None and len(wrapped.splitlines())<=line_count:
+                    hi = mid
+                else:
+                    lo = mid+1
+            wrap_width = max(original_width-10,lo) if line_count==1 else lo
+            wrapped = self._wrap(content,font,wrap_width,draw)
+            if wrapped is None or len(wrapped.splitlines())>line_count:
+                continue
+            bbox = draw.multiline_textbbox((0,0),wrapped,font=font,spacing=spacing,
+                align=self.options.alignment,stroke_width=self.options.stroke)
+            width = max(original_width,math.ceil(bbox[2]-bbox[0])+10,wrap_width+10)
+            ascent,descent = font.getmetrics()
+            actual_lines = len(wrapped.splitlines())
+            height = max(original_height,math.ceil(bbox[3]-bbox[1])+10,
+                actual_lines*(ascent+descent+2*self.options.stroke)+(actual_lines-1)*spacing+10)
+            if width>image.width or height>image.height:
+                continue
+            xs = [(x0+x1-width)//2,x0,x1-width]
+            ys = [(y0+y1-height)//2,y0,y1-height]
+            for x in dict.fromkeys(max(0,min(image.width-width,p)) for p in xs):
+                for y in dict.fromkeys(max(0,min(image.height-height,p)) for p in ys):
+                    box = [x,y,x+width,y+height]
+                    if not (x<=x0 and y<=y0 and x+width>=x1 and y+height>=y1):
+                        continue
+                    if any(self._intersects(box,other) for other in obstacles):
+                        continue
+                    if alpha is not None and alpha.crop(box).getextrema()!=(255,255):
+                        continue
+                    return box,(font,wrapped,spacing,bbox)
         return None
 
     def _expand_on_flat_background(self, image, source_box, text, obstacles, draw):
@@ -382,6 +590,78 @@ class TextRenderer:
             result.append(item)
         return result
 
+    def _recover_sparse_bands(self, group, regions, image_size):
+        """Keep dense row clusters; separate only small contacts between them."""
+        if not 2<=len(group['indices'])<=8:
+            return None
+        bands = [dict(indices=[i],box=[max(0,regions[i].box[0]),max(0,regions[i].box[1]),
+            min(image_size[0],regions[i].box[2]),min(image_size[1],regions[i].box[3])]) for i in group['indices']]
+        changed = True
+        while changed:
+            changed = False
+            for i,a in enumerate(bands):
+                for j in range(i+1,len(bands)):
+                    b=bands[j];x,y=a['box'],b['box']
+                    overlap=max(0,min(x[2],y[2])-max(x[0],y[0]))*max(0,min(x[3],y[3])-max(x[1],y[1]))
+                    smaller=min((x[2]-x[0])*(x[3]-x[1]),(y[2]-y[0])*(y[3]-y[1]))
+                    if overlap>.08*smaller:
+                        a['indices']+=b['indices']
+                        a['box']=[min(x[0],y[0]),min(x[1],y[1]),max(x[2],y[2]),max(x[3],y[3])]
+                        bands.pop(j);changed=True;break
+                if changed:break
+        if len(bands)<2:return None
+        originals=[b['box'].copy() for b in bands]
+        for i,a in enumerate(bands):
+            for j in range(i+1,len(bands)):
+                b=bands[j]
+                if not self._intersects(a['box'],b['box']):continue
+                x,y=a['box'],b['box']
+                overlap=(min(x[2],y[2])-max(x[0],y[0]))*(min(x[3],y[3])-max(x[1],y[1]))
+                if overlap>.08*min((x[2]-x[0])*(x[3]-x[1]),(y[2]-y[0])*(y[3]-y[1])):return None
+                choices=[]
+                for n,other in ((i,y),(j,x)):
+                    box=bands[n]['box'];original=originals[n]
+                    for axis in (0,1):
+                        candidate=box.copy()
+                        edge=axis+2 if box[axis]<other[axis] else axis
+                        candidate[edge]=other[axis]-1 if edge==axis+2 else other[axis+2]+1
+                        w,h=candidate[2]-candidate[0],candidate[3]-candidate[1]
+                        loss=1-w*h/((original[2]-original[0])*(original[3]-original[1]))
+                        if (w>0 and h>0 and loss<=.15 and
+                            max(abs(v-u) for v,u in zip(candidate,original))<=8 and not self._intersects(candidate,other)):
+                            choices.append((loss,n,axis,candidate))
+                if not choices:return None
+                _,n,_,candidate=min(choices);bands[n]['box']=candidate
+        if any(self._intersects(a['box'],b['box']) for i,a in enumerate(bands) for b in bands[i+1:]):return None
+        for band,original in zip(bands,originals):
+            band.update(source_box=original,layout_strategy='sparse-band-separation')
+        return bands
+
+    def _join_compact_label_rows(self, groups, translations, draw):
+        """Join adjacent tiny label rows when a row cannot fit even font_min."""
+        groups=[dict(g,indices=list(g['indices']),box=list(g['box'])) for g in groups]
+        ascent,descent=ImageFont.truetype(str(self.font_path),self.options.font_min).getmetrics()
+        minimum_line_height=ascent+descent+2*self.options.stroke
+        changed=True
+        while changed:
+            changed=False
+            for i,a in enumerate(groups):
+                for j in range(i+1,len(groups)):
+                    b=groups[j];x,y=a['box'],b['box']
+                    if not all(0<box[2]-box[0]<=256 and 0<box[3]-box[1]<=24 for box in (x,y)):continue
+                    if min(x[3]-x[1],y[3]-y[1])>=minimum_line_height:continue
+                    overlap=min(x[2],y[2])-max(x[0],y[0])
+                    gap=max(x[1],y[1])-min(x[3],y[3])
+                    if not (0<=gap<=2 and overlap>=.6*min(x[2]-x[0],y[2]-y[0])):continue
+                    if all(self._fit_text('  '.join(translations[k].strip() for k in g['indices']),
+                        g['box'][2]-g['box'][0],g['box'][3]-g['box'][1],draw,minimum_only=True) is not None for g in (a,b)):continue
+                    union=[min(x[0],y[0]),min(x[1],y[1]),max(x[2],y[2]),max(x[3],y[3])]
+                    if any(self._intersects(union,g['box']) for k,g in enumerate(groups) if k not in (i,j)):continue
+                    a.update(indices=a['indices']+b['indices'],box=union,source_box=union.copy(),layout_strategy='compact-label-rows')
+                    groups.pop(j);changed=True;break
+                if changed:break
+        return groups
+
     def plan_layout(self, image_size, regions, translations, *, image=None, protected_regions=()):
         """Resolve intersecting OCR boxes before drawing any text.
 
@@ -435,12 +715,16 @@ class TextRenderer:
                            max(0,min(image_size[1],regions[i].box[3])-max(0,regions[i].box[1])) for i in indices)
             if len(indices) > 1 and occupied < (x1-x0)*(y1-y0)*.6:
                 separated = self._separate_sparse_corners(group, regions, translations, image_size, draw)
+                if separated is None and image is not None:
+                    separated = self._recover_sparse_bands(group,regions,image_size)
                 if separated is None:
                     raise TextLayoutError('LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng')
                 resolved.extend(separated)
             else:
                 resolved.append(group)
         groups = resolved
+        if image is not None:
+            groups=self._join_compact_label_rows(groups,translations,draw)
         protected_boxes = [list(r.box) if hasattr(r,'box') else list(r) for r in protected_regions]
         if image is not None and image.size != tuple(image_size):
             raise ValueError('Kích thước ảnh kiểm tra layout không khớp')
@@ -452,7 +736,26 @@ class TextRenderer:
             width, height = x1-x0, y1-y0
             local_expansion = False
             background_expansion = False
+            two_line_expansion = False
+            structure_expansion = False
+            source_lines = self._source_line_count([regions[i] for i in indices])
             fit = self._fit_text(text, width, height, draw)
+            blockers = ([other['box'] for other in groups if other is not group]+protected_boxes+
+                [p['box'] for p in plans])
+            blockers = [[b[0]-1,b[1]-1,b[2]+1,b[3]+1] for b in blockers]
+            if image is not None and (fit is None or len(fit[1].splitlines())!=source_lines or fit[0].size<self.options.font_max):
+                expanded = self._expand_source_structure(image,group['box'],text,source_lines,blockers,draw)
+                if expanded is not None and (fit is None or len(fit[1].splitlines())!=source_lines or expanded[1][0].size>fit[0].size):
+                    (x0,y0,x1,y1),fit = expanded
+                    width,height = x1-x0,y1-y0
+                    local_expansion = structure_expansion = True
+            if not structure_expansion and image is not None and fit is None:
+                expanded = self._expand_two_lines(image,group['box'],text,blockers,draw,
+                    above_size=fit[0].size if fit is not None else 0)
+                if expanded is not None:
+                    (x0,y0,x1,y1),fit = expanded
+                    width,height = x1-x0,y1-y0
+                    local_expansion = two_line_expansion = True
             if fit is None:
                 # A small unchanged Latin identifier can be wider than its tight
                 # OCR box at the configured minimum. Add only local horizontal
@@ -475,10 +778,6 @@ class TextRenderer:
                 if fit is None:
                     fit = self._fit_text(text,width,height,draw,alternate_wrap=True)
                 if fit is None and image is not None:
-                    members = set(indices)|{i for i,parent in duplicates.items() if parent in indices}
-                    blockers = ([other['box'] for other in groups if other is not group]+protected_boxes+
-                        [p['box'] for p in plans]+[list(r.box) for i,r in enumerate(regions) if i not in members])
-                    blockers = [[b[0]-1,b[1]-1,b[2]+1,b[3]+1] for b in blockers]
                     expanded = self._expand_on_flat_background(image,group['box'],text,blockers,draw)
                     if expanded is None:
                         expanded = self._expand_over_background(image,group['box'],text,blockers,draw)
@@ -487,6 +786,24 @@ class TextRenderer:
                         (x0,y0,x1,y1),fit = expanded
                         width,height = x1-x0,y1-y0
                         local_expansion = True
+                # Small source credits and watermarks are commonly placed on
+                # the outer edge of manga pages. Their Vietnamese wording can
+                # be much longer than the original glyphs, while expanding
+                # inward would cover artwork. Permit a smaller readable label
+                # only for these narrow edge boxes; dialogue keeps font_min.
+                if fit is None and image is not None and len(indices) == 1:
+                    source_box = regions[indices[0]].box
+                    edge_distance = min(source_box[0], source_box[1],
+                        image_size[0]-source_box[2], image_size[1]-source_box[3])
+                    if edge_distance <= 36 and width <= 180 and height <= 36:
+                        configured_min = self.options.font_min
+                        try:
+                            self.options.font_min = min(configured_min, 6)
+                            fit = self._fit_text(text, width, height, draw)
+                        finally:
+                            self.options.font_min = configured_min
+                        if fit is not None:
+                            local_expansion = False
                 if fit is None:
                     raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
             font, wrapped, spacing, bbox = fit
@@ -498,10 +815,14 @@ class TextRenderer:
             plans.append(dict(region_indices=indices, duplicate_indices=[i for i,v in duplicates.items() if v in indices],
                 box=[x0,y0,x1,y1],paint_box=[x+bbox[0],y+bbox[1],x+bbox[2],y+bbox[3]],
                 text=text,wrapped=wrapped,font_size=font.size,spacing=spacing,origin=[x,y]))
+            plans[-1].update(source_line_count=source_lines,
+                structure_preserved=len(wrapped.splitlines())==source_lines)
             if 'layout_strategy' in group:
                 plans[-1].update(source_box=group['source_box'], layout_strategy=group['layout_strategy'])
             if [x0,y0,x1,y1] != group['box']:
                 plans[-1].update(source_box=group['box'],layout_strategy=
+                    'source-structure-horizontal' if structure_expansion else
+                    'two-line-font-height' if two_line_expansion else
                     'background-overlap-wrap' if background_expansion else
                     'local-flat-background-wrap' if local_expansion else 'verbatim-ascii-local-padding')
         for i,plan in enumerate(plans):
@@ -516,7 +837,7 @@ class TextRenderer:
         draw = ImageDraw.Draw(output)
         for plan in plans:
             font = ImageFont.truetype(str(self.font_path),plan['font_size'])
-            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap')
+            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap','two-line-font-height','source-structure-horizontal')
             tile = output.crop(tuple(plan['box'])) if clipped else None
             painter = ImageDraw.Draw(tile) if clipped else draw
             origin = (plan['origin'][0]-plan['box'][0],plan['origin'][1]-plan['box'][1]) if clipped else tuple(plan['origin'])

@@ -336,7 +336,7 @@ Kho Git chỉ lưu mã nguồn, kiểm thử, script chạy/build, cấu hình m
 
 Chạy ngay bằng **`run.bat`** hoặc nhấp đúp **`dist\ImageTranslatorVN\ImageTranslatorVN.exe`**. Giữ toàn bộ thư mục onedir và `models` tại vị trí hiện có. Không cần cài lại môi trường hoặc tải lại năm model đã hợp lệ. GUI dùng font Windows đã cài tại chỗ, không sao chép font Windows để phân phối. Desktop vật lý người dùng/máy Windows sạch chưa kiểm thử.
 
-**Mở bản cải tiến bằng `run_updated.bat`**. Bản này đã được kiểm thử GUI, các nút điều khiển và E2E trên ảnh truyện thật. `run.bat` vẫn mở bản MVP cũ, được bảo vệ nguyên vẹn. Build mới nằm cạnh bản cũ với timestamp `20261106T101857052219Z`; xem [BUILD_REPORT.md](BUILD_REPORT.md). Không sao chép riêng một file EXE ra khỏi thư mục onedir. Provider M2M100 cần model cài riêng; chọn khi chưa có model sẽ báo thiếu và không tự tải hoặc chuyển Online.
+**Bản mới nhất** nằm tại `dist\ImageTranslatorVN\ImageTranslatorVN.exe`; `run.bat` và `run_updated.bat` đều mở bản này. Build ngày 24/11/2026 đã sửa false-positive OCR có hash evidence cho Oracle Chap 17 ảnh 0161; GUI offscreen smoke PASS. OCR/translation frozen-runtime chưa được xác minh bằng smoke GUI; source pipeline đã chạy ảnh thật với OCR Paddle. Xem [BUILD_REPORT.md](BUILD_REPORT.md) và [báo cáo sửa ảnh](docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Không sao chép riêng một file EXE ra khỏi thư mục onedir. Provider M2M100 cần model cài riêng; chọn khi chưa có model sẽ báo thiếu và không tự tải hoặc chuyển Online.
 
 Các đoạn dưới đây về lỗi proxy/dependencies/build ban đầu là **lịch sử**, không phải hiện trạng. Các lệnh cài đặt chỉ dùng khi thiết lập máy mới; không nâng setuptools quá 80.9.0 trong môi trường CT2 4.6 hiện tại.
 
