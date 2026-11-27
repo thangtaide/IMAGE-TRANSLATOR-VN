@@ -635,3 +635,8 @@ backup. [Hướng dẫn](CACHE_UI_GUIDE.md) · [Báo cáo](CACHE_UI_REPORT.md).
 
 
 
+
+
+### Chữ cũ còn sót hoặc bản dịch tràn khỏi bóng thoại sáng
+
+Phiên bản hiện tại có bước dọn bổ sung cho các vùng OCR nằm trong panel sáng, trung tính và phẳng: dọn trong box OCR nhưng giới hạn theo biên vùng sáng đã nối thành phần. Bố cục dịch được giới hạn theo panel và chia làn dọc khi có nhiều vùng chữ trong cùng panel. Cơ chế này chỉ áp dụng khi nhận diện được panel sáng lớn hơn box chữ; nền màu, nền có hoa văn hoặc chữ dính vào artwork vẫn có thể cần mask tùy chỉnh và kiểm tra thủ công. Nếu layout không thể chứa đủ nội dung, ứng dụng phải báo lỗi thay vì cố vẽ ra ngoài panel.

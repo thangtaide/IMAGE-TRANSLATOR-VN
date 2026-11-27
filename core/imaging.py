@@ -14,7 +14,7 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v11-empty-mask-false-positives'
+IMAGING_REVISION = 'readable-outline-layout-v14-bounded-speech-panels'
 EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
 
 
@@ -235,6 +235,49 @@ def skip_empty_mask_false_positives(image: Image.Image, regions: list[OCRResult]
     return kept, skipped
 
 
+def _flat_light_bubble_bounds(rgb: np.ndarray, regions: list[OCRResult]):
+    """Find a flat, light speech-panel component that contains each OCR box.
+
+    This deliberately recognizes only large neutral-light connected areas. It
+    is used as a conservative local cleanup/layout boundary, never as OCR.
+    Returned boxes use the half-open convention used by PIL crop/layout code.
+    """
+    if not regions:
+        return []
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    neutral = np.ptp(rgb, axis=2) <= 30
+    light = ((gray >= 225) & neutral).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
+    image_area = gray.shape[0] * gray.shape[1]
+    found = []
+    for region in regions:
+        x0, y0, x1, y1 = region.box
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(gray.shape[1], x1), min(gray.shape[0], y1)
+        area = max(0, x1-x0) * max(0, y1-y0)
+        candidates = []
+        if area:
+            roi = labels[y0:y1, x0:x1]
+            roi_labels, roi_counts = np.unique(roi[roi > 0], return_counts=True)
+            for label, overlap in zip(roi_labels, roi_counts):
+                bx, by, bw, bh, component_area = stats[label]
+                # Reject page backgrounds and tiny white marks. A real bubble
+                # should overlap the OCR box and be substantially larger.
+                if (bw <= (x1-x0)*1.02 or bh <= (y1-y0)*1.02 or
+                        component_area < area*.3 or
+                        component_area > min(image_area*.12, area*20)):
+                    continue
+                if overlap < area*.08:
+                    continue
+                candidates.append((overlap, component_area,
+                                   (int(bx), int(by), int(bx+bw), int(by+bh))))
+        if candidates:
+            _, _, bounds = max(candidates, key=lambda item: (item[0], item[1]))
+            found.append(bounds)
+        else:
+            found.append(None)
+    return found
+
 def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -> Image.Image:
     rgb = np.array(image.convert('RGB'))
     if not regions:
@@ -258,6 +301,30 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
             rgb = cv2.inpaint(rgb, mask, 3, cv2.INPAINT_TELEA)
         except cv2.error as exc:
             raise TextRemovalError('TEXT_REMOVAL_FAILED: inpainting thất bại; không render bản dịch.') from exc
+    # OCR polygons are often tight around the glyph bodies and miss faint
+    # antialiasing. On a detected flat speech panel, clean the complete OCR
+    # rectangle but never cross the panel's connected light boundary.
+    source_rgb = np.array(image.convert('RGB'))
+    bubble_bounds = _flat_light_bubble_bounds(source_rgb, regions)
+    for region, bounds in zip(regions, bubble_bounds):
+        if bounds is None:
+            continue
+        x0, y0, x1, y1 = region.box
+        bx0, by0, bx1, by1 = bounds
+        # Leave a small safety inset from the detected panel edge.
+        bx0, by0, bx1, by1 = bx0+1, by0+1, bx1-1, by1-1
+        x0, y0, x1, y1 = max(x0,bx0), max(y0,by0), min(x1,bx1), min(y1,by1)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        fill = np.full(3, 255, dtype=np.uint8)
+        if options.erase_mode != 'white':
+            component = source_rgb[by0:by1,bx0:bx1]
+            gray_component = cv2.cvtColor(component, cv2.COLOR_RGB2GRAY)
+            neutral_component = np.ptp(component,axis=2) <= 30
+            pixels = component[(gray_component >= 225) & neutral_component]
+            if pixels.size:
+                fill = np.median(pixels,axis=0).astype(np.uint8)
+        rgb[y0:y1,x0:x1] = fill
     if rgb is None or rgb.shape != (image.height,image.width,3) or rgb.dtype != np.uint8:
         raise TextRemovalError('TEXT_REMOVAL_FAILED: ảnh sau inpaint không hợp lệ.')
     result = Image.fromarray(rgb)
@@ -728,6 +795,33 @@ class TextRenderer:
         protected_boxes = [list(r.box) if hasattr(r,'box') else list(r) for r in protected_regions]
         if image is not None and image.size != tuple(image_size):
             raise ValueError('Kích thước ảnh kiểm tra layout không khớp')
+        region_bubbles = (_flat_light_bubble_bounds(np.array(image.convert('RGB')), regions)
+                          if image is not None else [None] * len(regions))
+        constrained_bounds = {}
+        if image is not None:
+            # Give each text group its own vertical lane inside a shared panel.
+            # This keeps longer translations away from neighboring dialogue.
+            by_panel = {}
+            for group in groups:
+                member_bounds = [region_bubbles[i] for i in group['indices']]
+                if member_bounds and all(bound is not None for bound in member_bounds) and all(
+                        bound == member_bounds[0] for bound in member_bounds):
+                    by_panel.setdefault(member_bounds[0], []).append(group)
+            for panel, panel_groups in by_panel.items():
+                ordered = sorted(panel_groups, key=lambda item: (item['box'][1], item['box'][0]))
+                for position, group in enumerate(ordered):
+                    sx0, sy0, sx1, sy1 = group['box']
+                    top = panel[1]+1
+                    bottom = panel[3]-1
+                    if position:
+                        previous = ordered[position-1]['box']
+                        top = max(top, (previous[3]+sy0)//2)
+                    if position+1 < len(ordered):
+                        following = ordered[position+1]['box']
+                        bottom = min(bottom, (sy1+following[1])//2)
+                    if (sx0 >= panel[0]+1 and sx1 <= panel[2]-1 and
+                            sy0 >= top and sy1 <= bottom and top < bottom):
+                        constrained_bounds[id(group)] = (panel[0]+1,top,panel[2]-1,bottom)
         plans = []
         for group in groups:
             indices = sorted(group['indices'])
@@ -738,6 +832,8 @@ class TextRenderer:
             background_expansion = False
             two_line_expansion = False
             structure_expansion = False
+            bubble_bounded = False
+            bubble_bounds = constrained_bounds.get(id(group))
             source_lines = self._source_line_count([regions[i] for i in indices])
             fit = self._fit_text(text, width, height, draw)
             blockers = ([other['box'] for other in groups if other is not group]+protected_boxes+
@@ -806,6 +902,18 @@ class TextRenderer:
                             local_expansion = False
                 if fit is None:
                     raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
+            # Expansion heuristics optimize row count and font size, which can
+            # send translated dialogue across a speech-bubble edge. Reflow in
+            # the detected panel if that happens, and fail explicitly if the
+            # complete text cannot fit inside it.
+            if bubble_bounds is not None and (x0 < bubble_bounds[0] or y0 < bubble_bounds[1] or
+                    x1 > bubble_bounds[2] or y1 > bubble_bounds[3]):
+                x0,y0,x1,y1 = bubble_bounds
+                width,height = x1-x0,y1-y0
+                fit = self._fit_text(text,width,height,draw,alternate_wrap=True)
+                if fit is None:
+                    raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa trong bóng thoại ({width}×{height}px).')
+                bubble_bounded = True
             font, wrapped, spacing, bbox = fit
             pad = 1 if local_expansion else 0
             x = x0 + pad - bbox[0] + ((width-2*pad-(bbox[2]-bbox[0]))/2 if self.options.alignment == 'center' else 0)
@@ -819,7 +927,9 @@ class TextRenderer:
                 structure_preserved=len(wrapped.splitlines())==source_lines)
             if 'layout_strategy' in group:
                 plans[-1].update(source_box=group['source_box'], layout_strategy=group['layout_strategy'])
-            if [x0,y0,x1,y1] != group['box']:
+            if bubble_bounded:
+                plans[-1].update(source_box=group['box'],layout_strategy='speech-panel-bounded-wrap')
+            elif [x0,y0,x1,y1] != group['box']:
                 plans[-1].update(source_box=group['box'],layout_strategy=
                     'source-structure-horizontal' if structure_expansion else
                     'two-line-font-height' if two_line_expansion else
@@ -837,7 +947,7 @@ class TextRenderer:
         draw = ImageDraw.Draw(output)
         for plan in plans:
             font = ImageFont.truetype(str(self.font_path),plan['font_size'])
-            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap','two-line-font-height','source-structure-horizontal')
+            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap','two-line-font-height','source-structure-horizontal','speech-panel-bounded-wrap')
             tile = output.crop(tuple(plan['box'])) if clipped else None
             painter = ImageDraw.Draw(tile) if clipped else draw
             origin = (plan['origin'][0]-plan['box'][0],plan['origin'][1]-plan['box'][1]) if clipped else tuple(plan['origin'])

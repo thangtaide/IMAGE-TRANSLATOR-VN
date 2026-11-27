@@ -555,6 +555,14 @@ Stage 1 chọn cách bảo toàn toàn ảnh: nếu một vùng lỗi, không in
 dịch chưa hợp lệ vào ảnh xuất. Nếu render sau đó lỗi, bản dự phòng vẫn lấy từ
 **nguồn**, không lấy ảnh đã xóa chữ dở. Không có thao tác sửa số tự động.
 
+Với box OCR nằm trong panel thoại sáng, phẳng, trung tính, bước xóa bổ sung
+làm sạch toàn box bên trong biên panel để giảm nét chữ cũ còn sót. Khi chữ dịch
+cần rộng/cao hơn box OCR, layout có thể dùng thêm chỗ bên trong panel; các vùng
+thoại khác trong cùng panel được giữ làn riêng. Cơ chế này không sửa texture
+nền có hoa văn, nền màu hoặc chữ dính vào artwork. Hãy kiểm tra ảnh xem trước;
+nếu không thể đặt trọn câu trong panel thì xử lý sẽ báo `LAYOUT_UNFIT`, không
+cố vẽ chữ tràn sang cảnh.
+
 Chương đủ file nhưng còn ảnh dự phòng có trạng thái **COMPLETED_WITH_WARNINGS**,
 không phải dịch thành công toàn chương. Tổng kết tách dịch hoàn chỉnh, dịch một
 phần (hiện bằng 0), ảnh gốc, không output, bỏ qua checkpoint và cần xem lại.
