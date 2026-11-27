@@ -7,15 +7,6 @@
 - Trạng thái: chức năng dọn panel / giới hạn layout đã triển khai, test liên quan đạt và smoke test ảnh thật đạt. Commit riêng `508bca9` đã tạo; không push. Nghiệm thu toàn repo chưa hoàn tất do 11 test lỗi. Chưa build EXE.
 - Tiếp theo: điều tra các 11 test full-suite đang lỗi, xác định lỗi nền và chạy lại test hồi quy trước khi xác nhận toàn repo ổn định.
 
-## Làm sạch chữ và giữ bản dịch trong bóng thoại sáng — 28/11/2026
-
-- Đã bổ sung nhận diện panel sáng trung tính dạng phẳng; bước xóa làm sạch trọn box OCR bên trong panel và giữ an toàn biên panel. Layout mở rộng được giới hạn trong biên; nhiều box chung một panel được chia làn dọc. `IMAGING_REVISION` hiện là v14 để invalid cache kết quả cũ.
-- Thêm `tests/test_speech_bubble_cleanup.py` với cảnh thoại tổng hợp, kiểm tra pixel đã xóa và giới hạn bản dịch.
-- Test liên quan: 34 passed, 1 skipped. Pipeline smoke trên hai ảnh thật 0002/0003: lấy OCR Paddle từ cache job thực, dùng lại nội dung dịch đã có, chạy `ProcessingManager` qua erase/render/export: 2/2 hoàn tất, 0 lỗi, 0 fallback. Đã mở xem kết quả ở `%TEMP%\itvn-balloon-forensics\pipeline-smoke\output\0002.webp` và `0003.webp`; chữ gốc sạch trong box, bản dịch nằm trong các panel thoại.
-- Full test suite: 763 passed, 11 failed, 8 skipped. Các lỗi còn lại thuộc API/Gemini pipeline, OCR tiếng Hàn, UI resume, output naming, hai test layout hiện hữu và 3 test ToonCN `PermissionError`; chưa xác minh hết các lỗi này là baseline nên không coi toàn repo là đã đạt.
-- Trạng thái: chức năng dọn panel / giới hạn layout đã triển khai và smoke test đạt; nghiệm thu toàn repo chưa hoàn tất do 11 test lỗi. Chưa build EXE. Các hunk của công việc này được stage riêng khỏi thay đổi chưa commit tồn tại trước đó.
-- Tiếp theo: commit riêng phần đã kiểm thử; tiếp tục điều tra 11 test full-suite đang lỗi trước khi xác nhận toàn repo ổn định.
-
 ## Phục hồi ảnh 0023 Oracle Chap 42 — 24/11/2026
 
 - Job `f12440ea…` của nguồn `Manga/Oracle/神谕 第四季 02` dừng ở trang 23 (`TEXT_REMOVAL_FAILED`): OCR nhầm watermark nhỏ `zgw`; mask của vùng này rỗng dù hai vùng thoại có mask hợp lệ.
