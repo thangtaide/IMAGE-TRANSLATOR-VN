@@ -5,9 +5,9 @@
 - Test liên quan: `tests/test_speech_bubble_cleanup.py`, `tests/test_safe_layout_expansion.py`, `tests/test_error_fallback.py` — 49 passed, 2 cảnh báo dependency, 0 failed.
 - Tool integration trên 7 trang lỗi cũ, dùng đúng ảnh chương, OCR đã kiểm tra và bản dịch thật có trong cache; không gọi mạng/provider: `ProcessingManager` báo `done`, 7 completed, 0 failed, 0 fallback. 7 output decode được, đúng 1280×720; hash ảnh nguồn không đổi. Đã xem bằng mắt 0033 (bóng suy nghĩ), 0039 và contact sheet 0244/0329/0376/0463/0602. QA output: `%TEMP%\itvn-thought-bubble-replay-3i6ma76j\translated-pipeline-final2\`; báo cáo: `%TEMP%\itvn-thought-bubble-replay-3i6ma76j\pipeline-final2-report.json`.
 - Full suite run trước refinement giới hạn làn cuối: 766 passed, 11 failed, 8 skipped; các lỗi trùng baseline v15 đã ghi phía dưới (API/Gemini, OCR tiếng Hàn, UI resume, output naming, hai layout test cũ, ba ToonCN). Sau refinement đã chạy lại focused suite 49 passed; chưa rerun full suite trên đúng revision cuối. Hai test layout cũ vẫn đỏ và cần điều tra riêng.
-- Trạng thái phần sửa bóng thoại: kiểm thử tập trung và replay ảnh thật đạt. Chưa commit; phải stage riêng các hunk của phiên này, giữ nguyên các thay đổi chưa commit có sẵn trong working tree.
-- Hướng dẫn sử dụng và tra cứu lỗi đã cập nhật. Diff/stage đã được rà soát: chỉ gồm các hunk xử lý bóng thoại, test mới và mục tiến độ phiên này; những file/hunk bẩn có sẵn vẫn để unstaged.
-- Test focused sau rà soát đạt 49/49; index chỉ gồm năm file thuộc phần sửa này. Tiếp theo: commit nội bộ riêng, không push.
+- Trạng thái phần sửa bóng thoại: kiểm thử focused và replay ảnh thật đạt; commit nội bộ `724406626cf0ea6e35e9a9b57363b42467a74fb2` đã tạo, không push.
+- Hướng dẫn sử dụng và tra cứu lỗi đã cập nhật. Chỉ năm file thuộc phần sửa này được commit; các file/hunk bẩn có sẵn vẫn được giữ unstaged sau commit.
+- Công việc tiếp theo: điều tra riêng hai lỗi layout cũ và 9 lỗi nền còn lại trong full suite; không xem 11 lỗi đó là kết quả đã đạt.
 
 ## Nới khung thoại tối đa 1,5× — 28/11/2026
 
