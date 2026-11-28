@@ -1,3 +1,12 @@
+## Vùng chữ nhỏ không xếp được bản dịch — 29/11/2026
+
+Nếu một vùng chữ nhỏ hoặc ngắn (≤ 4 ký tự, hoặc rất nhỏ so với ảnh) không đủ chỗ
+cho bản dịch, ảnh vẫn được xuất: vùng đó giữ nguyên chữ gốc và trang có cảnh báo
+"Giữ nguyên chữ gốc ở N vùng nhỏ/ngắn". Câu thoại dài không vừa vẫn khiến trang
+dùng ảnh gốc (fallback) như trước. Khung chữ được nới tối đa 1,5× nhưng không lấn
+sang bóng thoại bên cạnh hoặc vùng số được giữ nguyên. Khi câu dài chỉ vừa bóng
+nếu thu chữ dưới 12 px, ứng dụng ưu tiên nới khung để giữ chữ từ 12 px trở lên.
+
 ## Bố trí chữ trong bóng thoại — 29/11/2026
 
 Với panel sáng, phẳng, renderer làm sạch thêm một dải nhỏ quanh box OCR nhưng

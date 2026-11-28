@@ -726,7 +726,10 @@ class ProcessingManager:
                     stage = 'RENDER'
                     self.event(path, 'Chèn chữ', 80, index+1, len(files))
                     renderer = TextRenderer(self.options)
-                    rendered = renderer.render(erased, regions, translations, protected_regions=preserved_regions)
+                    rendered = renderer.render(erased, regions, translations, protected_regions=preserved_regions,
+                                               source_image=image)
+                    if renderer.skipped_regions:
+                        warnings.append(f'Giữ nguyên chữ gốc ở {len(renderer.skipped_regions)} vùng nhỏ/ngắn không xếp được bản dịch; các vùng khác vẫn được dịch.')
                     self.control.checkpoint()
                     stage = 'EXPORT'
                     self.event(path, 'Đang lưu', 95, index+1, len(files))
@@ -739,7 +742,8 @@ class ProcessingManager:
                         'translation_content_validation_applied': self.service.last_attempt.get('content_validation_applied'),
                         'translations': translations, 'warnings': warnings,
                         'agy_selection':dict(provider=self.options.ai_provider,model=getattr(self.service.agy,'model',self.options.agy_model),effort=getattr(self.service.agy,'effort',None) or 'default') if self.options.mode==AGY_MODE else None,
-                        'render_layout': renderer.last_layout}
+                        'render_layout': renderer.last_layout,
+                        'kept_source_region_indices': renderer.skipped_regions}
                     def before_publish(temp):
                         if self.prepared_chapter is not None:
                             self.prepared_chapter.for_page(path, regions)  # Recheck the chapter transaction before publish.

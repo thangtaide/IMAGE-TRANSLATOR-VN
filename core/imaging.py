@@ -14,8 +14,18 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v16-thought-bubble-lanes'
+IMAGING_REVISION = 'readable-outline-layout-v18-readable-panel-expansion'
+# Cỡ chữ dễ đọc trong bóng thoại: nếu bản dịch chỉ vừa làn của bóng khi thu nhỏ dưới mức này, thử khung
+# nới 1,5× ở cỡ >= mức này trước (người dùng chốt 29/11/2026). Không vừa thì vẫn dùng cỡ nhỏ trong làn.
+READABLE_FONT_SIZE = 12
 EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
+# Nhóm chữ nhỏ hoặc ngắn (thường là OCR nhận nhầm, watermark, ký hiệu) không xếp được bản dịch thì
+# giữ nguyên pixel gốc của nhóm và vẫn xuất trang. Thoại dài không vừa vẫn làm cả trang về ảnh gốc.
+# Một vùng được nới nếu thỏa một trong hai điều kiện dưới đây.
+TOLERATED_REGION_MAX_CHARS = 4
+TOLERATED_REGION_MAX_AREA_RATIO = .002
+# Đệm thêm quanh lề mask khi khôi phục pixel gốc: phủ phần giãn mask và đệm dọn bóng thoại (tối đa 5px).
+RESTORE_EXTRA_PADDING = 6
 
 
 class TextRemovalError(ValueError):
@@ -66,6 +76,12 @@ def _outlined_glyph_mask(rgb, polygon, scale, image_edges, *, light_threshold=20
     support_radius = max(3, min(8, round(scale*.18)))
     support = cv2.dilate(polygon, cv2.getStructuringElement(cv2.MORPH_ELLIPSE,
         (2*support_radius+1,2*support_radius+1)))
+    # Light pixels just outside the support: a light seed touching them is the
+    # interior of a speech bubble continuing past the text, not an outlined
+    # glyph body. Its dark halo would be the bubble outline, so skip it.
+    outside_light = light.copy()
+    outside_light[support > 0] = 0
+    outside_light = cv2.dilate(outside_light, np.ones((3,3),np.uint8))
     light[support == 0] = 0
     near_dark = cv2.dilate(dark, kernel)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
@@ -80,6 +96,8 @@ def _outlined_glyph_mask(rgb, polygon, scale, image_edges, *, light_threshold=20
             continue
         component = labels == label
         if np.count_nonzero(polygon[component]) < area*.35 or np.count_nonzero(near_dark[component]) < area*.55:
+            continue
+        if np.any(outside_light[component]):
             continue
         contours,_ = cv2.findContours(component.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         filled = np.zeros(gray.shape,np.uint8)
@@ -314,6 +332,73 @@ def _associate_flat_light_bubbles(regions: list[OCRResult], bounds: list[tuple |
     return associated
 
 
+def is_tolerated_region(region: OCRResult, image_size) -> bool:
+    """Small or short OCR region whose own layout failure may keep its source pixels."""
+    if sum(1 for char in region.text if not char.isspace()) <= TOLERATED_REGION_MAX_CHARS:
+        return True
+    x0, y0, x1, y1 = region.box
+    width = max(0, min(image_size[0], x1)-max(0, x0))
+    height = max(0, min(image_size[1], y1)-max(0, y0))
+    return width*height <= TOLERATED_REGION_MAX_AREA_RATIO*image_size[0]*image_size[1]
+
+
+def _bubble_interior_masks(rgb: np.ndarray, panels) -> dict:
+    """Hole-filled interior of each detected light panel, eroded off its outline.
+
+    Panel bounds are rectangles while the bubble itself is usually an ellipse
+    or a cloud; cleanup must stay inside the actual light area plus the holes
+    left by the glyphs, never the rectangle corners over outline or artwork.
+    """
+    panels = {panel for panel in panels if panel is not None}
+    if not panels:
+        return {}
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    light = ((gray >= 225) & (np.ptp(rgb, axis=2) <= 30)).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
+    interiors = {}
+    for panel in panels:
+        x0, y0, x1, y1 = panel
+        crop = np.zeros((y1-y0, x1-x0), np.uint8)
+        for label in range(1, len(stats)):
+            bx, by, bw, bh, _ = stats[label]
+            if (bx, by, bx+bw, by+bh) == panel:
+                crop[labels[y0:y1, x0:x1] == label] = 255
+        contours, _ = cv2.findContours(crop, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        filled = np.zeros_like(crop)
+        cv2.drawContours(filled, contours, -1, 255, cv2.FILLED)
+        interiors[panel] = cv2.erode(filled, np.ones((3, 3), np.uint8)) > 0
+    return interiors
+
+
+def restore_regions(erased: Image.Image, source: Image.Image, regions: list[OCRResult],
+                    restore_indices, keep_indices, mask_expand: int) -> Image.Image:
+    """Put source pixels back around regions that will not receive a translation.
+
+    The window covers the erase mask margin around each OCR box. Pixels inside
+    the same window of a region that is still translated are left erased so
+    restoring one label cannot bring back a neighbour's source glyphs.
+    """
+    if not restore_indices:
+        return erased
+    width, height = erased.size
+
+    def window(region):
+        x0, y0, x1, y1 = region.box
+        margin = max(5, min(24, round(max(1, min(x1-x0, y1-y0))*.35)))+int(mask_expand)+RESTORE_EXTRA_PADDING
+        return max(0, x0-margin), max(0, y0-margin), min(width, x1+margin), min(height, y1+margin)
+
+    restore = np.zeros((height, width), bool)
+    for index in restore_indices:
+        x0, y0, x1, y1 = window(regions[index])
+        restore[y0:y1, x0:x1] = True
+    for index in keep_indices:
+        x0, y0, x1, y1 = window(regions[index])
+        restore[y0:y1, x0:x1] = False
+    output = np.array(erased)
+    output[restore] = np.array(source.convert(erased.mode))[restore]
+    return Image.fromarray(output)
+
+
 def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -> Image.Image:
     rgb = np.array(image.convert('RGB'))
     if not regions:
@@ -345,13 +430,14 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
     source_rgb = np.array(image.convert('RGB'))
     bubble_bounds = _associate_flat_light_bubbles(
         regions, _flat_light_bubble_bounds(source_rgb, regions))
+    interiors = _bubble_interior_masks(source_rgb, bubble_bounds)
     for region, bounds in zip(regions, bubble_bounds):
         if bounds is None:
             continue
         bx0, by0, bx1, by1 = bounds
-        # Stay inside the panel and clear extra pixels around tight OCR crops
-        # so anti-aliased marks do not remain beside thought-bubble text.
-        bx0, by0, bx1, by1 = bx0+1, by0+1, bx1-1, by1-1
+        # Clear extra pixels around tight OCR crops so anti-aliased marks do
+        # not remain beside thought-bubble text, but only inside the bubble's
+        # real interior (see _bubble_interior_masks), not its rectangle corners.
         x0, y0, x1, y1 = region.box
         padding = max(2, min(5, int(options.mask_expand)+2))
         x0, y0, x1, y1 = x0-padding, y0-padding, x1+padding, y1+padding
@@ -366,7 +452,8 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
             pixels = component[(gray_component >= 225) & neutral_component]
             if pixels.size:
                 fill = np.median(pixels,axis=0).astype(np.uint8)
-        rgb[y0:y1,x0:x1] = fill
+        inside = interiors[bounds][y0-by0:y1-by0, x0-bx0:x1-bx0]
+        rgb[y0:y1,x0:x1][inside] = fill
     if rgb is None or rgb.shape != (image.height,image.width,3) or rgb.dtype != np.uint8:
         raise TextRemovalError('TEXT_REMOVAL_FAILED: ảnh sau inpaint không hợp lệ.', 'INVALID_INPAINT_OUTPUT')
     result = Image.fromarray(rgb)
@@ -380,6 +467,7 @@ class TextRenderer:
         self.options = options
         self.font_path = Path(options.font) if options.font else default_font()
         self.last_layout = []
+        self.skipped_regions = []
         if not self.font_path.is_file():
             raise FileNotFoundError(f'Không tìm thấy font: {self.font_path}')
 
@@ -404,9 +492,9 @@ class TextRenderer:
     def _intersects(a, b):
         return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
-    def _fit_text(self, text, width, height, draw, *, minimum_only=False, alternate_wrap=False):
+    def _fit_text(self, text, width, height, draw, *, minimum_only=False, alternate_wrap=False, minimum=None):
         sizes = (self.options.font_min,) if minimum_only else range(
-            self.options.font_max, self.options.font_min-1, -1)
+            self.options.font_max, max(self.options.font_min, minimum or 0)-1, -1)
         for size in sizes:
             font = ImageFont.truetype(str(self.font_path), size)
             spacing = max(0, min(self.options.line_spacing, size // 4))
@@ -771,14 +859,29 @@ class TextRenderer:
                 if changed:break
         return groups
 
-    def plan_layout(self, image_size, regions, translations, *, image=None, protected_regions=()):
+    def plan_layout(self, image_size, regions, translations, *, image=None, protected_regions=(),
+                    tolerated: list[int] | None = None):
         """Resolve intersecting OCR boxes before drawing any text.
 
         Close groups over their union rectangle so a merged group cannot cover
         another region. Flow each distinct translation exactly once within that
         existing text band first, preserving IDs/text upstream. Failed fits may
         expand over background, reserving other OCR/protected/planned frames.
+        With ``tolerated`` given, a group made only of small/short regions that
+        cannot be laid out is skipped (indices appended) instead of failing the
+        page; the caller must restore its source pixels.
         """
+        first_tolerated_error = None
+
+        def tolerate(indices, message, code):
+            nonlocal first_tolerated_error
+            if tolerated is None or not all(is_tolerated_region(regions[i], image_size) for i in indices):
+                raise TextLayoutError(message, code)
+            tolerated.extend(indices)
+            tolerated.extend(i for i, original in duplicates.items() if original in indices)
+            if first_tolerated_error is None:
+                first_tolerated_error = TextLayoutError(message, code)
+
         if len(regions) != len(translations):
             raise ValueError('Số vùng OCR không khớp số bản dịch')
         draw = ImageDraw.Draw(Image.new('RGB',(1,1)))
@@ -827,8 +930,12 @@ class TextRenderer:
                 if separated is None and image is not None:
                     separated = self._recover_sparse_bands(group,regions,image_size)
                 if separated is None:
-                    raise TextLayoutError('LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng',
-                                          'SPARSE_OVERLAPPING_BOXES')
+                    tolerate(indices, 'LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng',
+                             'SPARSE_OVERLAPPING_BOXES')
+                    # A tolerated sparse group keeps its source pixels; its union
+                    # still reserves space so other text is not drawn over it.
+                    protected_regions = list(protected_regions)+[list(group['box'])]
+                    continue
                 resolved.extend(separated)
             else:
                 resolved.append(group)
@@ -843,7 +950,14 @@ class TextRenderer:
                           if image is not None else [None] * len(regions))
         constrained_bounds = {}
         expanded_panel_bounds = {}
+        group_panels = {}
+        panel_outlines = {}
         if image is not None:
+            # Real shape of every detected bubble plus a few pixels of outline,
+            # so an expanded frame does not spill into a neighbouring bubble.
+            panel_outlines = {panel: cv2.dilate(interior.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+                              for panel, interior in _bubble_interior_masks(
+                                  np.array(image.convert('RGB')), region_bubbles).items()}
             # Give each text group its own vertical lane inside a shared panel.
             # This keeps longer translations away from neighboring dialogue.
             by_panel = {}
@@ -852,6 +966,7 @@ class TextRenderer:
                 if member_bounds and all(bound is not None for bound in member_bounds) and all(
                         bound == member_bounds[0] for bound in member_bounds):
                     by_panel.setdefault(member_bounds[0], []).append(group)
+                    group_panels[id(group)] = member_bounds[0]
             for panel, panel_groups in by_panel.items():
                 ordered = sorted(panel_groups, key=lambda item: (item['box'][1], item['box'][0]))
                 panel_width, panel_height = panel[2]-panel[0], panel[3]-panel[1]
@@ -988,18 +1103,29 @@ class TextRenderer:
             # Keep the original panel fit whenever it can hold the full text.
             if bubble_bounds is not None:
                 inner = bubble_bounds
-                inner_fit = self._fit_text(text,inner[2]-inner[0],inner[3]-inner[1],
-                                           draw,alternate_wrap=True)
-                if inner_fit is not None:
+                protected_blockers = [[b[0]-1,b[1]-1,b[2]+1,b[3]+1] for b in protected_boxes]
+                inner_fit = (None if any(self._intersects(inner,b) for b in protected_blockers) else
+                             self._fit_text(text,inner[2]-inner[0],inner[3]-inner[1],draw,alternate_wrap=True))
+                own_panel = group_panels.get(id(group))
+                other_panels = [(panel, interior) for panel, interior in panel_outlines.items()
+                                if panel != own_panel]
+                readable = max(self.options.font_min, READABLE_FONT_SIZE)
+                expanded, expanded_fit = None, None
+                if inner_fit is not None and inner_fit[0].size < readable:
+                    # Long Vietnamese would only fit the lane below readable
+                    # size: prefer the 1.5x frame at readable type, if safe.
+                    expanded, expanded_fit = self._fit_expanded_panel(
+                        text, inner, expanded_panel_bounds.get(id(group)), draw, blockers, other_panels,
+                        minimum=readable)
+                if expanded_fit is None and inner_fit is not None:
                     x0,y0,x1,y1 = inner
                     width,height = x1-x0,y1-y0
                     fit = inner_fit
                     bubble_bounded = True
                 else:
-                    expanded = expanded_panel_bounds.get(id(group))
-                    expanded_fit = (self._fit_text(text,expanded[2]-expanded[0],expanded[3]-expanded[1],
-                                                   draw,alternate_wrap=True)
-                                    if expanded is not None else None)
+                    if expanded_fit is None:
+                        expanded, expanded_fit = self._fit_expanded_panel(
+                            text, inner, expanded_panel_bounds.get(id(group)), draw, blockers, other_panels)
                     if expanded_fit is not None:
                         x0,y0,x1,y1 = expanded
                         width,height = x1-x0,y1-y0
@@ -1012,8 +1138,9 @@ class TextRenderer:
                         # expansion when neither safe bubble lane can hold it.
                         fit = None
             if fit is None:
-                raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.',
-                                      'TRANSLATION_DOES_NOT_FIT')
+                tolerate(indices, f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.',
+                         'TRANSLATION_DOES_NOT_FIT')
+                continue
             font, wrapped, spacing, bbox = fit
             pad = 1 if local_expansion else 0
             x = x0 + pad - bbox[0] + ((width-2*pad-(bbox[2]-bbox[0]))/2 if self.options.alignment == 'center' else 0)
@@ -1040,11 +1167,71 @@ class TextRenderer:
         for i,plan in enumerate(plans):
             if any(self._intersects(plan['paint_box'],p['paint_box']) for p in plans[i+1:]):
                 raise TextLayoutError('LAYOUT_UNFIT: vùng đặt chữ giao nhau sau bố trí', 'FINAL_LAYOUT_COLLISION')
+        if first_tolerated_error is not None and not plans:
+            # Nothing would be translated: keep the existing whole-page fallback.
+            raise first_tolerated_error
         return plans
 
-    def render(self, image: Image.Image, regions: list[OCRResult], translations: list[str], *, protected_regions=()) -> Image.Image:
+    def _fit_expanded_panel(self, text, inner, expanded, draw, avoid, other_panels, *, minimum=None):
+        """Grow from the panel lane toward the 1.5x frame, stopping before others.
+
+        Text may leave its own bubble (allowed by the user), but never cover
+        another group's text, a preserved region, a planned frame or another
+        speech bubble (its real interior plus outline, see ``other_panels``).
+        Each edge grows independently so the frame can move away from an
+        obstacle on one side; larger safe frames are tried first.
+        """
+        if expanded is None:
+            return None, None
+        steps = (1, .5, 0)
+        candidates = set()
+        for left in steps:
+            for top in steps:
+                for right in steps:
+                    for bottom in steps:
+                        if left == top == right == bottom == 0:
+                            continue
+                        candidates.add((round(inner[0]+(expanded[0]-inner[0])*left),
+                                        round(inner[1]+(expanded[1]-inner[1])*top),
+                                        round(inner[2]+(expanded[2]-inner[2])*right),
+                                        round(inner[3]+(expanded[3]-inner[3])*bottom)))
+        ranked = sorted(candidates, key=lambda box: (-(box[2]-box[0])*(box[3]-box[1]), box))
+        for candidate in ranked:
+            if candidate[2] <= candidate[0] or candidate[3] <= candidate[1]:
+                continue
+            if any(self._intersects(candidate, other) for other in avoid):
+                continue
+            if any(self._covers_panel(candidate, panel, interior) for panel, interior in other_panels):
+                continue
+            candidate_fit = self._fit_text(text, candidate[2]-candidate[0], candidate[3]-candidate[1],
+                                           draw, alternate_wrap=True, minimum=minimum)
+            if candidate_fit is not None:
+                return list(candidate), candidate_fit
+        return None, None
+
+    @staticmethod
+    def _covers_panel(box, panel, interior):
+        x0, y0 = max(box[0], panel[0]), max(box[1], panel[1])
+        x1, y1 = min(box[2], panel[2]), min(box[3], panel[3])
+        if x1 <= x0 or y1 <= y0:
+            return False
+        return bool(np.any(interior[y0-panel[1]:y1-panel[1], x0-panel[0]:x1-panel[0]]))
+
+    def render(self, image: Image.Image, regions: list[OCRResult], translations: list[str], *, protected_regions=(),
+               source_image: Image.Image | None = None) -> Image.Image:
+        """Draw translations. With ``source_image`` (the pre-erase page), small or
+        short groups that cannot be laid out keep their source pixels and are
+        listed in ``skipped_regions`` instead of failing the whole page."""
         self.last_layout = []
-        plans = self.plan_layout(image.size,regions,translations,image=image,protected_regions=protected_regions)
+        self.skipped_regions = []
+        tolerated = [] if source_image is not None else None
+        plans = self.plan_layout(image.size,regions,translations,image=image,protected_regions=protected_regions,
+                                 tolerated=tolerated)
+        if tolerated:
+            self.skipped_regions = sorted(set(tolerated))
+            keep = [i for i in range(len(regions)) if i not in self.skipped_regions]
+            image = restore_regions(image, source_image, regions, self.skipped_regions, keep,
+                                    self.options.mask_expand)
         output = image.copy()
         draw = ImageDraw.Draw(output)
         for plan in plans:

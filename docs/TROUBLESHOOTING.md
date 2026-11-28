@@ -1,3 +1,18 @@
+## Trang xuất kèm cảnh báo "Giữ nguyên chữ gốc ở N vùng nhỏ/ngắn" — 29/11/2026
+
+Một nhóm chữ nhỏ hoặc ngắn (≤ 4 ký tự, hoặc diện tích ≤ 0,2% ảnh — thường là OCR
+nhận nhầm, watermark, ký hiệu) không xếp được bản dịch thì không còn làm cả trang
+về ảnh gốc: vùng đó giữ nguyên pixel gốc, các vùng khác vẫn được dịch. Metadata
+ghi chỉ số vùng ở `kept_source_region_indices`. Nếu vùng giữ nguyên thực ra là
+thoại cần dịch, xem lại box OCR của trang. Thoại dài không vừa vẫn báo
+`LAYOUT_UNFIT` và fallback cả trang như trước.
+
+Khung nới tối đa 1,5× của bóng thoại nay không lấn sang bóng thoại khác, box chữ
+khác hoặc vùng chỉ có số/ký hiệu được giữ; nếu một phía bị chặn, khung nới về
+phía còn trống. Bước dọn trong bóng thoại chỉ tô trong lòng thật của bóng, không
+tô góc khung chữ nhật lên viền/tranh. Nếu câu dịch chỉ vừa bóng khi thu chữ dưới
+12 px, khung nới 1,5× được thử trước ở cỡ ≥ 12 px để chữ dễ đọc hơn.
+
 ## Fallback `FINAL_LAYOUT_COLLISION` ở câu trong cùng bóng thoại — 29/11/2026
 
 OCR có thể tách một câu thành nhiều box, nhất là mảnh cuối ở tail bóng suy
