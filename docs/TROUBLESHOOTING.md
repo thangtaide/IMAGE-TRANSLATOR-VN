@@ -13,6 +13,25 @@ gọi provider: 7/7 hoàn tất, 0 fallback. Ảnh QA để đối chiếu nằm
 `%TEMP%\itvn-thought-bubble-replay-3i6ma76j\translated-pipeline-final2\`;
 ảnh nguồn không bị thay đổi.
 
+## Mask rỗng và Oracle Chap 44 — 24/11/2026
+
+Job `06a9406126fa117f1e9e651950e3a27afb8892732084ab4c68ac1c740ad23eb5`
+trên `神谕 第四季 04` đã được đối chiếu với cache OCR và ảnh nguồn. Bảy trang
+0016, 0026, 0030, 0073, 0078, 0173, 0207 đều dừng vì `EMPTY_REGION_MASK` ở
+watermark/website fansky sát mép; các vùng thoại trong cùng ảnh có mask hợp lệ.
+Bản source mới bỏ mọi OCR region có mask riêng rỗng trước khi dịch/render.
+
+0098 dừng vì `SPARSE_OVERLAPPING_BOXES`: watermark `买家：...` rộng 236 px ở
+cạnh dưới bị bỏ lọt giới hạn edge-art 180 px. Box của nó chồng nhẹ box thoại;
+layout gộp hai box, sau đó từ chối vì vùng trống lớn. Bộ lọc edge-art đã thêm
+điều kiện hẹp cho prefix `买家` sát mép. Chưa chạy lại 0098 để xác nhận render.
+
+Diagnostic mới lưu `error_detail_code` trong allowlist, không lưu text OCR/dịch
+hoặc đường dẫn. Lỗi xử lý ảnh ở mode AGY không còn nhận nhãn `TRANSPORT` giả;
+protocol chỉ được ghi nếu exception thực có bằng chứng AGY. EXE mới đã build tại
+`dist/ImageTranslatorVN/ImageTranslatorVN.exe` lúc 07:31 ngày 24/11. Chưa chạy
+GUI smoke, replay job hay đổi provider.
+
 ## Oracle Chap 42 ảnh 0023 — OCR nhầm watermark `zgw` — 24/11/2026
 
 Trang 23 trong `神谕 第四季 02` bị `TEXT_REMOVAL_FAILED` vì OCR đọc watermark mờ `zgw` thành chữ nhưng mask riêng không có pixel. Hai vùng thoại thật vẫn có mask. Đã thêm override chỉ khớp SHA-256, text và polygon ảnh 0023, nên các ảnh khác hoặc ảnh đã đổi hash không bị ảnh hưởng.
@@ -31,14 +50,17 @@ Bản sửa chỉ phục hồi đúng hai object khi event cuối là `DONE`, te
 
 Ảnh 0161 đã chạy xong OCR Paddle thật, mask/inpaint, render và export; kết quả nằm trong `Manga/Oracle/Chap 17`. Fallback 0161 đã xóa sau khi ảnh dịch qua kiểm tra decode/hash. Kiểm tra folder: 192/192 ảnh dịch hợp lệ, không còn fallback hoặc `.part`. Xem [báo cáo](ORACLE_P2_CHAP17_0161_REPAIR_20261124.md).
 
-## OCR giả 福 tạo mask rỗng — 24/11/2026
+### Chữ cũ còn sót hoặc bản dịch tràn khỏi bóng thoại sáng
 
-Khi OCR nhận đúng chuỗi `福` hoặc `3子` nhưng mask riêng của vùng không có
-pixel, pipeline bỏ vùng đó trước bước dịch và render. Hai chuỗi này từng được
-xác minh là hoa văn rèm/cột/tường OCR nhầm, không phải danh sách ký tự phỏng
-đoán. Nếu vùng có nét mask, vẫn xử lý bình thường; văn bản khác vẫn báo
-`TEXT_REMOVAL_FAILED` nếu mask rỗng. Regression dùng ảnh tổng hợp; không hàm ý
-ảnh đích đã chạy lại.
+Phiên bản hiện tại có bước dọn bổ sung cho các vùng OCR nằm trong panel sáng, trung tính và phẳng: dọn trong box OCR nhưng giới hạn theo biên vùng sáng đã nối thành phần. Bố cục ưu tiên ở trong panel và chia làn dọc khi có nhiều vùng chữ cùng panel; nếu không vừa, có thể mở rộng khung tối đa 1,5× panel. Cơ chế nhận diện chỉ áp dụng khi panel sáng lớn hơn box chữ; nền màu, nền có hoa văn hoặc chữ dính vào artwork vẫn có thể cần mask tùy chỉnh và kiểm tra thủ công. Mức mở rộng có thể đặt chữ ra ngoài panel nhưng không vượt khung 1,5× hoặc biên ảnh.
+
+Nếu câu dịch không vừa panel gốc, layout thử khung tối đa 1,5× chiều rộng và chiều cao panel, chia làn giữa các box thoại kề nhau và cắt theo biên ảnh. Nếu vẫn không vừa, `LAYOUT_UNFIT` là kết quả an toàn; không rút gọn hoặc cắt mất nội dung.
+
+## Vùng OCR có mask riêng rỗng — 24/11/2026
+
+Khi mask riêng của bất kỳ vùng OCR nào không có pixel trong hộp của vùng,
+pipeline bỏ text đó trước bước dịch và render để giữ nguyên artwork. Nếu vùng có
+nét mask, vẫn xử lý bình thường. Build source mới trước khi chạy EXE.
 
 Nếu phiên bản đầu của bộ lọc báo `RENDER_ERROR: Số vùng OCR không khớp số
 bản dịch`, đó là batch preflight và pipeline trang dùng hai danh sách OCR khác
@@ -647,13 +669,3 @@ cache → Mở / khôi phục lượt đã chọn**, rồi Tiếp tục. Mở ca
 của DB đang hoạt động; Whole dùng workspace chứa qa.sqlite3. Backup nằm cạnh
 DB chung trong cache-backups. Dọn rows không tự làm nhỏ file SQLite hoặc xóa
 backup. [Hướng dẫn](CACHE_UI_GUIDE.md) · [Báo cáo](CACHE_UI_REPORT.md).
-
-
-
-
-
-### Chữ cũ còn sót hoặc bản dịch tràn khỏi bóng thoại sáng
-
-Phiên bản hiện tại có bước dọn bổ sung cho các vùng OCR nằm trong panel sáng, trung tính và phẳng: dọn trong box OCR nhưng giới hạn theo biên vùng sáng đã nối thành phần. Bố cục ưu tiên ở trong panel và chia làn dọc khi có nhiều vùng chữ cùng panel; nếu không vừa, có thể mở rộng khung tối đa 1,5× panel. Cơ chế nhận diện chỉ áp dụng khi panel sáng lớn hơn box chữ; nền màu, nền có hoa văn hoặc chữ dính vào artwork vẫn có thể cần mask tùy chỉnh và kiểm tra thủ công. Mức mở rộng có thể đặt chữ ra ngoài panel nhưng không vượt khung 1,5× hoặc biên ảnh.
-
-Nếu câu dịch không vừa panel gốc, layout thử khung tối đa 1,5× chiều rộng và chiều cao panel, chia làn giữa các box thoại kề nhau và cắt theo biên ảnh. Nếu vẫn không vừa, `LAYOUT_UNFIT` là kết quả an toàn; không rút gọn hoặc cắt mất nội dung.

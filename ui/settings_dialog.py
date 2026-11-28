@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from core.types import Options
 from providers.agy_models import MODELS,selection,identifier
+from ui.widgets import NoWheelComboBox
 
 
 class GroqConnectionWorker(QThread):
@@ -93,7 +94,7 @@ class SettingsDialog(QDialog):
                 ('Căn chữ', 'alignment', [('Giữa', 'center'), ('Trái', 'left')]),
                 ('Màu chữ', 'foreground', [('Đen', 'black'), ('Trắng', 'white')]),
                 ('Thứ tự đọc', 'reading_direction', [('Trên xuống, trái sang phải', 'ltr'), ('Cột phải sang trái (chữ dọc)', 'rtl')])]:
-            combo = QComboBox()
+            combo = NoWheelComboBox()
             for label, value in entries:
                 combo.addItem(label, value)
             combo.setCurrentIndex(max(0, combo.findData(getattr(options, name))))
@@ -110,7 +111,7 @@ class SettingsDialog(QDialog):
         form.addRow('LibreTranslate miễn phí / tự host', self.endpoint)
         for title, name, values in [('Provider Offline', 'offline_provider', ['Argos', 'CTranslate2', 'M2M100']),
                                     ('Provider Online', 'online_provider', ['MyMemory', 'LibreTranslate'])]:
-            combo = QComboBox()
+            combo = NoWheelComboBox()
             for value in values:
                 combo.addItem(value, value)
             combo.setCurrentIndex(max(0, combo.findData(getattr(options, name))))
@@ -124,20 +125,20 @@ class SettingsDialog(QDialog):
         form.addRow('AGY executable (.exe)', self.agy_executable)
         self.ai_group=QGroupBox('AI dịch thuật')
         ai_form=QFormLayout(self.ai_group);ai_form.setRowWrapPolicy(QFormLayout.WrapLongRows)
-        self.ai_source=QComboBox();self.ai_source.addItem('AGY CLI','agy');self.ai_source.addItem('GroqCloud','groq');self.ai_source.addItem('Qoder CLI','qoder')
+        self.ai_source=NoWheelComboBox();self.ai_source.addItem('AGY CLI','agy');self.ai_source.addItem('GroqCloud','groq');self.ai_source.addItem('Qoder CLI','qoder')
         if self.ai_source.findData(options.ai_provider)<0:self.ai_source.addItem('Nguồn đã lưu cần kiểm tra','unsupported')
         self.ai_source.setCurrentIndex(self.ai_source.findData(options.ai_provider) if self.ai_source.findData(options.ai_provider)>=0 else self.ai_source.findData('unsupported'))
         ai_form.addRow('Nguồn dịch',self.ai_source)
         self.agy_controls=QWidget();agy_form=QFormLayout(self.agy_controls);agy_form.setContentsMargins(0,0,0,0)
-        self.ai_model=QComboBox();self.ai_model.setObjectName('aiModel');self.ai_model.setMinimumContentsLength(18)
+        self.ai_model=NoWheelComboBox();self.ai_model.setObjectName('aiModel');self.ai_model.setMinimumContentsLength(18)
         for choice in MODELS:self.ai_model.addItem(choice.label,choice.key)
-        self.ai_effort=QComboBox();self.ai_effort.setObjectName('aiEffort')
+        self.ai_effort=NoWheelComboBox();self.ai_effort.setObjectName('aiEffort')
         self.ai_description=QLabel();self.ai_description.setWordWrap(True)
         agy_form.addRow('Model AI',self.ai_model);agy_form.addRow('Mức suy luận',self.ai_effort)
         agy_form.addRow(self.ai_description);ai_form.addRow(self.agy_controls)
         self.groq_controls=QWidget();groq_form=QFormLayout(self.groq_controls);groq_form.setContentsMargins(0,0,0,0)
         from providers.groq_api import MODELS as GROQ_MODELS
-        self.groq_model=QComboBox()
+        self.groq_model=NoWheelComboBox()
         for name,value in GROQ_MODELS:self.groq_model.addItem(name,value)
         self.groq_model.setCurrentIndex(self.groq_model.findData(options.groq_model))
         self.groq_status=QLabel();self.groq_status.setWordWrap(True)
@@ -148,12 +149,12 @@ class SettingsDialog(QDialog):
         self.qoder_controls=QWidget();qoder_form=QFormLayout(self.qoder_controls);qoder_form.setContentsMargins(0,0,0,0)
         self.qoder_executable=QLineEdit(options.qoder_executable)
         self.qoder_executable.setPlaceholderText('Trống: tìm Qoder CLI .exe đã cài; không thay PATH')
-        self.qoder_model=QComboBox();self.qoder_model.addItem('Chọn model đã được CLI xác nhận','')
+        self.qoder_model=NoWheelComboBox();self.qoder_model.addItem('Chọn model đã được CLI xác nhận','')
         for name,value in QODER_MODELS:self.qoder_model.addItem(name,value)
         index=self.qoder_model.findData(options.qoder_model)
         if index<0:self.qoder_model.addItem('Model đã lưu cần kiểm tra',options.qoder_model);index=self.qoder_model.count()-1
         self.qoder_model.setCurrentIndex(index)
-        self.qoder_effort=QComboBox();self.qoder_effort.addItem('CLI chưa xác nhận effort tùy chỉnh','');self.qoder_effort.setEnabled(False)
+        self.qoder_effort=NoWheelComboBox();self.qoder_effort.addItem('CLI chưa xác nhận effort tùy chỉnh','');self.qoder_effort.setEnabled(False)
         if options.qoder_effort:
             self.qoder_effort.addItem('Đã lưu: '+options.qoder_effort+' (chưa được xác nhận)',options.qoder_effort)
             self.qoder_effort.setCurrentIndex(1);self.qoder_effort.setEnabled(True)

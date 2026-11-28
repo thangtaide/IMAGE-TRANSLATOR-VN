@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QHBox
 from core.paths import ROOT
 from core.pipeline import JobControl
 from core.types import Options
+from ui.widgets import NoWheelComboBox
 
 
 class WholeChapterWorker(QThread):
@@ -80,7 +81,7 @@ class WholeChapterDialog(QDialog):
         self.ready_for_confirmation = False
         layout = QVBoxLayout(self)
         row = QHBoxLayout(); self.translator_label = QLabel('Phương thức'); row.addWidget(self.translator_label)
-        self.translator = QComboBox(); self.translator.addItem('Argos Offline', 'argos'); self.translator.addItem('AGY CLI', 'agy')
+        self.translator = NoWheelComboBox(); self.translator.addItem('Argos Offline', 'argos'); self.translator.addItem('AGY CLI', 'agy')
         self.translator.addItem('GroqCloud API','groq');self.translator.addItem('Qoder CLI','qoder')
         if self.options.ai_provider=='qoder':self.translator.setCurrentIndex(self.translator.findData('qoder'))
         if self.options.ai_provider=='groq':self.translator.setCurrentIndex(self.translator.findData('groq'))

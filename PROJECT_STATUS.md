@@ -27,6 +27,21 @@
 - Trạng thái: chức năng dọn panel / giới hạn layout đã triển khai, test liên quan đạt và smoke test ảnh thật đạt. Commit riêng `508bca9` đã tạo; không push. Nghiệm thu toàn repo chưa hoàn tất do 11 test lỗi. Chưa build EXE.
 - Tiếp theo: điều tra các 11 test full-suite đang lỗi, xác định lỗi nền và chạy lại test hồi quy trước khi xác nhận toàn repo ổn định.
 
+## Sửa chẩn đoán và điều tra Oracle Chap 44 — 24/11/2026
+
+- Cache xác nhận job `06a9406126fa117f1e9e651950e3a27afb8892732084ab4c68ac1c740ad23eb5` trên `神谕 第四季 04` → `Chap 44`: cả 7 lỗi INPAINT ở 0016/0026/0030/0073/0078/0173/0207 đều chính xác là `mask rỗng trong vùng OCR`. OCR cache và ảnh nguồn cho thấy đây là watermark/website fansky sát mép; các vùng thoại có mask dương.
+- 0098 có nguyên nhân khác: `LAYOUT_UNFIT` do `SPARSE_OVERLAPPING_BOXES`. OCR đưa watermark `买家：...` (box rộng 236 px sát cạnh dưới) vào chung layout với box thoại; edge-art cũ bỏ qua box trên 180 px nên hai vùng chồng nhẹ và hợp thành nhóm có vùng trống lớn. Thêm ngoại lệ hẹp theo prefix watermark, mép <=36 px, cao <=36 px và rộng <=280 px để giữ nó làm artwork. Chưa replay ảnh này.
+- Diagnostic nay có `error_detail_code` allowlist: phân biệt `EMPTY_REGION_MASK`, `INPAINT_FAILED`, `INVALID_INPAINT_OUTPUT` và các nhánh layout. Generic image error trong mode AGY không còn gắn protocol `TRANSPORT` tổng hợp; chỉ giữ protocol thực nếu exception có bằng chứng AGY. Record vẫn loại đường dẫn và nội dung OCR/target.
+- Bump `IMAGING_REVISION` lên v13 và whole-chapter lên v4. `py_compile` cho bốn module thành công. Build packaging-only ghi đè `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,085,692 byte, 24/11/2026 07:31); log `logs/build-ImageTranslatorVN.log`. Chưa chạy tests, GUI smoke hoặc pipeline ảnh; chưa sửa folder kết quả Chap44.
+- Evidence: `cache/state.sqlite3` (đọc readonly), `Manga/Oracle/神谕 第四季 04` và `logs/diagnostics/06a9406126fa117f1e9e651950e3a27afb8892732084ab4c68ac1c740ad23eb5/errors.jsonl`. Git CLI không khả dụng. NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
+## Ngăn lăn chuột vô tình đổi lựa chọn — 24/11/2026
+
+- Nguyên nhân: `QComboBox` đổi lựa chọn theo wheel event khi con trỏ đặt trên hộp đóng; khi lăn trang, chế độ dịch có thể bị chuyển ngoài ý muốn.
+- Thêm `NoWheelComboBox`: bỏ qua wheel khi danh sách đóng, giữ wheel khi popup đang mở. Áp dụng cho lựa chọn chế độ/ngôn ngữ/provider ở cửa sổ chính, nguồn comic, dịch toàn chương và cài đặt; click và bàn phím vẫn dùng bình thường.
+- Đã thay các combo ở `ui/settings_dialog.py`; không chạy test hoặc GUI smoke. Build packaging-only thành công, ghi đè `dist/ImageTranslatorVN/ImageTranslatorVN.exe` (20,085,145 byte, 24/11/2026 06:52); log `logs/build-ImageTranslatorVN.log`. PyInstaller báo hoàn tất. Chưa xác minh runtime giao diện trong EXE.
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
 ## Phục hồi ảnh 0023 Oracle Chap 42 — 24/11/2026
 
 - Job `f12440ea…` của nguồn `Manga/Oracle/神谕 第四季 02` dừng ở trang 23 (`TEXT_REMOVAL_FAILED`): OCR nhầm watermark nhỏ `zgw`; mask của vùng này rỗng dù hai vùng thoại có mask hợp lệ.

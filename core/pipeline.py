@@ -14,7 +14,7 @@ from uuid import uuid4
 import numpy as np
 from PIL import Image
 
-from core.imaging import (EMPTY_MASK_FALSE_POSITIVE_TEXTS, IMAGING_REVISION, SUPPORTED,
+from core.imaging import (IMAGING_REVISION, SUPPORTED,
                           TextRenderer, atomic_save, default_font,
                           erase_text, open_image, skip_empty_mask_false_positives)
 from core.ocr import PaddleOCREngine
@@ -391,11 +391,11 @@ class ProcessingManager:
     def load_effective_ocr_page(self, path, source_hash, ocr_identity, image=None):
         """Return the same filtered OCR region set to preflight and render paths."""
         regions, warnings, preserved, receipts = self.load_ocr_page(path, source_hash, ocr_identity)
-        if any(region.text.strip() in EMPTY_MASK_FALSE_POSITIVE_TEXTS for region in regions):
+        if regions:
             image = image or open_image(path)
             regions, skipped = skip_empty_mask_false_positives(image, regions, self.options)
             if skipped:
-                warnings.append(f'Bỏ qua {skipped} vùng OCR trang trí đã biết vì mask riêng của vùng rỗng; các vùng chữ khác vẫn được xử lý bình thường.')
+                warnings.append(f'Bỏ qua {skipped} vùng OCR không có pixel trong mask; giữ nguyên ảnh nền tại các vùng này và không đưa text vào dịch/render.')
         return regions, warnings, preserved, receipts
 
     @staticmethod
@@ -405,7 +405,13 @@ class ProcessingManager:
         x0, y0, x1, y1 = region.box
         box_w, box_h = x1-x0, y1-y0
         edge = min(x0, y0, width-x1, height-y1)
-        return edge <= 36 and box_w <= 180 and box_h <= 36
+        text = region.text.strip()
+        # This edition's recurring `买家：<id>` watermark is about 230 px wide;
+        # unlike dialogue, it sits flush to a page edge and was colliding with
+        # the last speech box. Keep it as artwork even when wider than a credit.
+        buyer_watermark = text.startswith(('买家:', '买家：'))
+        return edge <= 36 and box_h <= 36 and (
+            box_w <= 180 or (buyer_watermark and box_w <= 280))
 
     def fallback_original(self, path: Path, destination: Path, expected_hash: str) -> Path:
         """Publish a verified byte-for-byte original under a separate immutable name."""
@@ -832,6 +838,7 @@ class ProcessingManager:
                     record = dict(timestamp=None, job_id=self.job_id, chapter_id=self.chapter_id,
                         image_index=image_indices[str(path)], image_filename=path.name, image_path=str(path),
                         stage=error_stage, error_code=code, exception_type=type(exc).__name__, error_message=detail,
+                        error_detail_code=getattr(exc, 'diagnostic_code', None),
                         provider='PaddleOCR' if stage == 'OCR' else attempt.get('provider'), mode=attempt.get('mode', self.options.mode),
                         model_identity=ocr_identity if stage == 'OCR' else attempt.get('model_identity'), ocr_region_index=region_index,
                         ocr_confidence=current_region.confidence if current_region else None,
@@ -845,8 +852,9 @@ class ProcessingManager:
                     if self.options.mode == AGY_MODE and self.options.ai_provider=='agy':
                         from core.agy_error_evidence import error_reference
                         record.update(error_reference(exc))
-                        from providers.agy_diagnostics import transport
-                        record['agy_protocol'] = getattr(exc, 'agy_diagnostic', None) or transport(code)
+                        protocol = getattr(exc, 'agy_diagnostic', None)
+                        if protocol is not None:
+                            record['agy_protocol'] = protocol
                     self.api_diagnostic(record, exc, checkpoint, len(files)-index)
                     log_path = self.diagnostics.write(record)
                     # UI/checkpoints receive metadata only, never raw OCR/provider text.

@@ -21,9 +21,17 @@ EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
 class TextRemovalError(ValueError):
     code = 'TEXT_REMOVAL_FAILED'
 
+    def __init__(self, message, diagnostic_code='UNCLASSIFIED'):
+        super().__init__(message)
+        self.diagnostic_code = diagnostic_code
+
 
 class TextLayoutError(LayoutError):
     code = 'LAYOUT_UNFIT'
+
+    def __init__(self, message, diagnostic_code='UNCLASSIFIED'):
+        super().__init__(message)
+        self.diagnostic_code = diagnostic_code
 
 
 def default_font() -> Path:
@@ -195,12 +203,12 @@ def build_mask(rgb: np.ndarray, regions: list[OCRResult], expansion: int = 1) ->
 
 def skip_empty_mask_false_positives(image: Image.Image, regions: list[OCRResult],
                                     options: Options) -> tuple[list[OCRResult], int]:
-    """Skip evidenced OCR false positives only when their own erase mask is empty.
+    """Remove OCR regions with no erase pixels before translation or rendering.
 
-    Other OCR text keeps the existing fail-safe behavior. A listed string with
-    visible mask pixels is retained and processed normally.
+    The region's own erase mask is the evidence: if it is empty, there is no
+    visible glyph to remove, so translating it would risk overlaying artwork.
     """
-    if not any(region.text.strip() in EMPTY_MASK_FALSE_POSITIVE_TEXTS for region in regions):
+    if not regions:
         return regions, 0
 
     custom_mask = None
@@ -221,9 +229,6 @@ def skip_empty_mask_false_positives(image: Image.Image, regions: list[OCRResult]
     kept = []
     skipped = 0
     for region in regions:
-        if region.text.strip() not in EMPTY_MASK_FALSE_POSITIVE_TEXTS:
-            kept.append(region)
-            continue
         region_mask = custom_mask if custom_mask is not None else build_mask(rgb, [region], options.mask_expand)
         x0, y0, x1, y1 = region.box
         roi = region_mask[max(0, y0):min(region_mask.shape[0], y1 + 1),
@@ -324,14 +329,16 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
     for region in regions:
         x0,y0,x1,y1 = region.box
         if not np.any(mask[max(0,y0):min(mask.shape[0],y1+1), max(0,x0):min(mask.shape[1],x1+1)]):
-            raise TextRemovalError('TEXT_REMOVAL_FAILED: mask rỗng trong vùng OCR; không render chồng chữ gốc.')
+            raise TextRemovalError('TEXT_REMOVAL_FAILED: mask rỗng trong vùng OCR; không render chồng chữ gốc.',
+                                   'EMPTY_REGION_MASK')
     if options.erase_mode == 'white':
         rgb[mask > 0] = 255
     else:
         try:
             rgb = cv2.inpaint(rgb, mask, 3, cv2.INPAINT_TELEA)
         except cv2.error as exc:
-            raise TextRemovalError('TEXT_REMOVAL_FAILED: inpainting thất bại; không render bản dịch.') from exc
+            raise TextRemovalError('TEXT_REMOVAL_FAILED: inpainting thất bại; không render bản dịch.',
+                                   'INPAINT_FAILED') from exc
     # OCR polygons are often tight around the glyph bodies and miss faint
     # antialiasing. On a detected flat speech panel, clean the complete OCR
     # rectangle but never cross the panel's connected light boundary.
@@ -361,7 +368,7 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
                 fill = np.median(pixels,axis=0).astype(np.uint8)
         rgb[y0:y1,x0:x1] = fill
     if rgb is None or rgb.shape != (image.height,image.width,3) or rgb.dtype != np.uint8:
-        raise TextRemovalError('TEXT_REMOVAL_FAILED: ảnh sau inpaint không hợp lệ.')
+        raise TextRemovalError('TEXT_REMOVAL_FAILED: ảnh sau inpaint không hợp lệ.', 'INVALID_INPAINT_OUTPUT')
     result = Image.fromarray(rgb)
     if image.mode == 'RGBA':
         result.putalpha(image.getchannel('A'))
@@ -780,12 +787,12 @@ class TextRenderer:
         seen = {}
         for index,(region,text) in enumerate(zip(regions,translations)):
             if not text.strip():
-                raise TextLayoutError('LAYOUT_UNFIT: bản dịch rỗng; không xuất ảnh đã xóa chữ')
+                raise TextLayoutError('LAYOUT_UNFIT: bản dịch rỗng; không xuất ảnh đã xóa chữ', 'EMPTY_TRANSLATION')
             x0, y0, x1, y1 = region.box
             x0, y0 = max(0, x0), max(0, y0)
             x1, y1 = min(image_size[0], x1), min(image_size[1], y1)
             if x1 <= x0 or y1 <= y0:
-                raise TextLayoutError('LAYOUT_UNFIT: vùng chữ nằm ngoài ảnh hoặc không có diện tích')
+                raise TextLayoutError('LAYOUT_UNFIT: vùng chữ nằm ngoài ảnh hoặc không có diện tích', 'INVALID_OCR_BOX')
             key = (tuple(tuple(point) for point in region.polygon),region.text,text)
             if region.text and key in seen:
                 duplicates[index] = seen[key]
@@ -820,7 +827,8 @@ class TextRenderer:
                 if separated is None and image is not None:
                     separated = self._recover_sparse_bands(group,regions,image_size)
                 if separated is None:
-                    raise TextLayoutError('LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng')
+                    raise TextLayoutError('LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng',
+                                          'SPARSE_OVERLAPPING_BOXES')
                 resolved.extend(separated)
             else:
                 resolved.append(group)
@@ -1004,13 +1012,14 @@ class TextRenderer:
                         # expansion when neither safe bubble lane can hold it.
                         fit = None
             if fit is None:
-                raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
+                raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.',
+                                      'TRANSLATION_DOES_NOT_FIT')
             font, wrapped, spacing, bbox = fit
             pad = 1 if local_expansion else 0
             x = x0 + pad - bbox[0] + ((width-2*pad-(bbox[2]-bbox[0]))/2 if self.options.alignment == 'center' else 0)
             y = y0 + pad - bbox[1] + (height-2*pad-(bbox[3]-bbox[1]))/2
             if ''.join(wrapped.split()) != ''.join(text.split()):
-                raise TextLayoutError('LAYOUT_UNFIT: word wrap làm thay đổi nội dung')
+                raise TextLayoutError('LAYOUT_UNFIT: word wrap làm thay đổi nội dung', 'WRAP_CHANGED_CONTENT')
             plans.append(dict(region_indices=indices, duplicate_indices=[i for i,v in duplicates.items() if v in indices],
                 box=[x0,y0,x1,y1],paint_box=[x+bbox[0],y+bbox[1],x+bbox[2],y+bbox[3]],
                 text=text,wrapped=wrapped,font_size=font.size,spacing=spacing,origin=[x,y]))
@@ -1020,7 +1029,8 @@ class TextRenderer:
                 plans[-1].update(source_box=group['source_box'], layout_strategy=group['layout_strategy'])
             if bubble_bounded:
                 plans[-1].update(source_box=group['box'],layout_strategy=
-                    'speech-panel-expanded-wrap' if bubble_expanded else 'speech-panel-bounded-wrap')
+                    'speech-panel-expanded-wrap' if bubble_expanded
+                    else 'speech-panel-bounded-wrap')
             elif [x0,y0,x1,y1] != group['box']:
                 plans[-1].update(source_box=group['box'],layout_strategy=
                     'source-structure-horizontal' if structure_expansion else
@@ -1029,7 +1039,7 @@ class TextRenderer:
                     'local-flat-background-wrap' if local_expansion else 'verbatim-ascii-local-padding')
         for i,plan in enumerate(plans):
             if any(self._intersects(plan['paint_box'],p['paint_box']) for p in plans[i+1:]):
-                raise TextLayoutError('LAYOUT_UNFIT: vùng đặt chữ giao nhau sau bố trí')
+                raise TextLayoutError('LAYOUT_UNFIT: vùng đặt chữ giao nhau sau bố trí', 'FINAL_LAYOUT_COLLISION')
         return plans
 
     def render(self, image: Image.Image, regions: list[OCRResult], translations: list[str], *, protected_regions=()) -> Image.Image:

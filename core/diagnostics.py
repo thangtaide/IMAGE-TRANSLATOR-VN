@@ -16,6 +16,11 @@ TRANSLATED_SUCCESS = 'TRANSLATED_SUCCESS'
 PARTIAL_TRANSLATION = 'PARTIAL_TRANSLATION'
 FALLBACK_ORIGINAL = 'FALLBACK_ORIGINAL'
 FAILED_NO_OUTPUT = 'FAILED_NO_OUTPUT'
+SAFE_ERROR_DETAIL_CODES = frozenset({
+    'EMPTY_REGION_MASK', 'INPAINT_FAILED', 'INVALID_INPAINT_OUTPUT',
+    'EMPTY_TRANSLATION', 'INVALID_OCR_BOX', 'SPARSE_OVERLAPPING_BOXES',
+    'TRANSLATION_DOES_NOT_FIT', 'WRAP_CHANGED_CONTENT', 'FINAL_LAYOUT_COLLISION',
+})
 
 
 def safe_text(value, limit: int = 2048) -> str:
@@ -65,6 +70,16 @@ class DiagnosticLog:
                         if f.read(1) != b'\n':
                             self.path = self.directory / ('errors-' + uuid4().hex + '.jsonl')
                 data = dict(record, timestamp=datetime.now(timezone.utc).isoformat())
+                if data.get('error_detail_code') not in SAFE_ERROR_DETAIL_CODES:
+                    data['error_detail_code'] = None
+                if data.get('mode') == 'AI Gemini AGY':
+                    # A local image-processing failure is not evidence of an AGY
+                    # transport error. Keep only safe classification, not paths/text.
+                    for key in ('ocr_source_text', 'raw_translated_target', 'source_numeric_tokens',
+                                'target_numeric_tokens', 'image_path', 'output_path'):
+                        data[key] = None
+                    if data.get('stage') in ('INPAINT', 'RENDER', 'EXPORT', 'OCR'):
+                        data['error_message'] = 'Local image-processing failure; see error_detail_code.'
                 if 'agy_protocol' in data:
                     from providers.agy_diagnostics import sanitize
                     data['agy_protocol'] = sanitize(data['agy_protocol'])

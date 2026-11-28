@@ -19,6 +19,28 @@ ghi lỗi layout thay vì phủ lên artwork hoặc bỏ bớt chữ.
 Nếu gặp `INVALID_RESPONSE` với `JSON_PARSE / Extra data`, cập nhật build mới. Bản sửa chỉ nhận dạng protocol kết thúc `ERROR` rồi `DONE` khi structured output cuối xác nhận đúng schema và nội dung; phản hồi thiếu bằng chứng vẫn báo lỗi. Không tự gửi lại request cũ. Binary mới nằm tại `dist/ImageTranslatorVN/ImageTranslatorVN.exe`; build sau dùng lại và ghi đè thư mục này. Đóng ứng dụng trước khi build để Windows nhả file. GUI smoke PASS; OCR/MT E2E trong EXE chưa được xác nhận bởi smoke này.
 # Hướng dẫn sử dụng Image Translator VN
 
+## Mask không có nét OCR — 24/11/2026
+
+Nếu mask xóa chữ riêng của một vùng OCR không chứa pixel nào trong hộp của
+vùng, ứng dụng bỏ text đó khỏi dịch và render, giữ nguyên artwork tại đó. Khi
+mask có pixel, vùng tiếp tục xử lý. Bản EXE đã build lại tại
+`dist/ImageTranslatorVN/ImageTranslatorVN.exe` (24/11/2026 07:31). Watermark
+prefix `买家` nhỏ sát mép cũng được giữ như artwork để không nhập vào layout
+thoại. Chưa chạy GUI smoke với bản build này.
+
+## Bản mới nhất — lăn chuột không đổi chế độ — 24/11/2026
+
+Đã build lại EXE tại `dist/ImageTranslatorVN/ImageTranslatorVN.exe`. Các hộp
+chọn không còn đổi mục khi lăn chuột lúc danh sách đóng; click mở danh sách,
+wheel trong danh sách đang mở và thao tác bàn phím vẫn hoạt động. Build chỉ xác
+nhận đóng gói PyInstaller, chưa chạy GUI smoke.
+
+## Lăn trang không đổi chế độ — 24/11/2026
+
+Các hộp chọn chế độ dịch, ngôn ngữ và provider không đổi lựa chọn khi lăn chuột
+trên giao diện. Muốn chọn mục khác, click mở danh sách hoặc dùng bàn phím; khi
+danh sách đang mở, vẫn có thể lăn để di chuyển trong danh sách.
+
 ## Bản mới nhất — sửa Oracle Chap 17 ảnh 0161 — 24/11/2026
 
 Mở EXE `dist/ImageTranslatorVN/ImageTranslatorVN.exe` bằng `run.bat` hoặc
@@ -486,10 +508,10 @@ xác minh theo từng ảnh; ví dụ hoa văn tường OCR nhầm `福` trong O
 Tắt/thu hồi bằng `enabled=false`; đổi phiên bản khi sửa bằng chứng. Không dùng
 profile để bỏ chữ khó dịch. Không có editor vùng OCR trong GUI ở Stage2.
 
-Ngoài override theo hash/polygon, pipeline có danh sách hẹp các chuỗi OCR đã
-xác minh là hoa văn: `福` và `3子`. Chỉ bỏ một vùng thuộc danh sách khi mask
-riêng của vùng rỗng; nếu mask có nét thì vẫn dịch/xóa như văn bản. Các chuỗi
-khác vẫn giữ fail-safe `TEXT_REMOVAL_FAILED` khi mask rỗng.
+Ngoài override theo hash/polygon, pipeline bỏ text của mọi vùng OCR có mask
+riêng rỗng trước khi dịch/render. Artwork được giữ nguyên tại vùng đó; khi mask
+có nét, vùng được xử lý bình thường. Quy tắc chung này thay cho danh sách hẹp
+`福` và `3子`.
 
 Hash/polygon không khớp gây diagnostic/fallback, không chọn vùng gần giống.
 Locator tương đối chỉ định đúng ảnh để phát hiện hash bị đổi; không hardcode

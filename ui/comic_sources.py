@@ -24,6 +24,7 @@ from sources.contracts import AccessStatus, SourceError, StructureChanged, Websi
 from sources.registry import resolve_adapter
 from sources.service import LocalComicJob
 from sources.states import AnalysisState, DownloadState, ProcessingState, chapter_access, selectable
+from ui.widgets import NoWheelComboBox
 
 
 class ComicSourceWorker(QThread):
@@ -179,7 +180,7 @@ class ComicSourcesPanel(QWidget):
         self.inputs = QWidget()
         inputs = QVBoxLayout(self.inputs)
         inputs.setContentsMargins(0, 0, 0, 0)
-        self.kind = QComboBox()
+        self.kind = NoWheelComboBox()
         self.kind.addItems(['Ảnh đơn', 'Thư mục ảnh / các chương', 'Link truyện online'])
         self.kind.setCurrentIndex(1)
         inputs.addWidget(self.kind)

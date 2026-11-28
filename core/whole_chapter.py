@@ -19,7 +19,7 @@ from core.storage import TranslationCache, digest, file_digest
 from core.types import CancelledError, MissingModelError, Options
 from providers.offline import ArgosTranslationProvider
 
-VERSION = 'whole-chapter-local-v2-empty-mask-false-positives'
+VERSION = 'whole-chapter-local-v4-edge-buyer-watermark'
 _active = threading.Lock()
 MAX_PAGES, MAX_REGIONS, MAX_CHARACTERS, MAX_JSON = 500, 10000, 1000000, 16000000
 

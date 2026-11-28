@@ -16,6 +16,7 @@ from core.types import Options
 from providers.agy import MODE as AGY_MODE, WHOLE_MODE
 from providers.gemini_api import MODE as GEMINI_API_MODE, key_available
 from ui.provider_notice import gemini_usage_text
+from ui.widgets import NoWheelComboBox
 from core.provider_preflight import check_configuration
 from ui.models_dialog import ModelManagerDialog
 from ui.preview import PreviewDialog
@@ -131,14 +132,14 @@ class MainWindow(QMainWindow):
         row = QGridLayout()
         row.setColumnStretch(1,1)
         row.addWidget(QLabel('OCR'),0,0)
-        self.language = QComboBox()
+        self.language = NoWheelComboBox()
         for label, code in [('Trung giản thể', 'zh'), ('Trung phồn thể', 'zt'), ('Hàn', 'ko'), ('Anh', 'en'), ('Tự động (4 bộ model)', 'auto')]:
             self.language.addItem(label, code)
         self.language.setCurrentIndex(max(0, self.language.findData(self.options.language)))
         row.addWidget(self.language,0,1)
         self.mode_label = QLabel('Dịch')
         row.addWidget(self.mode_label,1,0)
-        self.mode = QComboBox()
+        self.mode = NoWheelComboBox()
         for label, value in [('Offline','Offline'), ('Online Free','Online Free'),
                 ('AI — Batch', AGY_MODE), ('AI — Toàn chương (1 lần)', WHOLE_MODE),
                 (GEMINI_API_MODE,GEMINI_API_MODE), ('Auto Fallback','Auto Fallback')]:
@@ -149,10 +150,10 @@ class MainWindow(QMainWindow):
         self.mode.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.mode.setMinimumContentsLength(10)
         row.addWidget(self.mode,1,1,1,2)
-        self.online_provider = QComboBox()
+        self.online_provider = NoWheelComboBox()
         self.online_provider.addItems(['MyMemory', 'LibreTranslate'])
         self.online_provider.setCurrentText(self.options.online_provider)
-        self.offline_provider = QComboBox()
+        self.offline_provider = NoWheelComboBox()
         self.offline_provider.addItems(['Argos', 'CTranslate2', 'M2M100'])
         self.offline_provider.setItemData(2, 'Dịch trực tiếp; cần cài riêng model M2M100 đã chuyển đổi. '
                                         'Chưa có model sẽ báo lỗi, không tự tải.', Qt.ToolTipRole)
