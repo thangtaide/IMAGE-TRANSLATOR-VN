@@ -1,3 +1,14 @@
+## Sửa fallback/layout bóng thoại khi đọc truyện — 29/11/2026
+
+- Nguyên nhân được tái hiện trên 7 trang cũ: một câu trong cùng bóng thoại bị OCR tách thành nhiều box. Box phụ sát viền bóng suy nghĩ không tự phát hiện được panel; vùng mở rộng của box chính sau đó lấn box kế tiếp, làm renderer báo `FINAL_LAYOUT_COLLISION` và xuất fallback ảnh gốc.
+- `core/imaging.py`: liên kết mảnh OCR ngắn với panel sáng gần nhất chỉ khi tâm và phần lớn box nằm trong panel; dọn thêm 2–5 px quanh nét OCR nhưng cắt theo biên panel. Các box chung panel được chia làn dọc theo vị trí dòng gốc. Làn ưu tiên độ rộng box OCR, chỉ thử mở rộng tới 1,5× trong giới hạn panel/làn; loại bỏ layout mở rộng cũ nếu nó vượt làn và phương án an toàn không vừa. Tăng `IMAGING_REVISION` lên v16.
+- Test liên quan: `tests/test_speech_bubble_cleanup.py`, `tests/test_safe_layout_expansion.py`, `tests/test_error_fallback.py` — 49 passed, 2 cảnh báo dependency, 0 failed.
+- Tool integration trên 7 trang lỗi cũ, dùng đúng ảnh chương, OCR đã kiểm tra và bản dịch thật có trong cache; không gọi mạng/provider: `ProcessingManager` báo `done`, 7 completed, 0 failed, 0 fallback. 7 output decode được, đúng 1280×720; hash ảnh nguồn không đổi. Đã xem bằng mắt 0033 (bóng suy nghĩ), 0039 và contact sheet 0244/0329/0376/0463/0602. QA output: `%TEMP%\itvn-thought-bubble-replay-3i6ma76j\translated-pipeline-final2\`; báo cáo: `%TEMP%\itvn-thought-bubble-replay-3i6ma76j\pipeline-final2-report.json`.
+- Full suite run trước refinement giới hạn làn cuối: 766 passed, 11 failed, 8 skipped; các lỗi trùng baseline v15 đã ghi phía dưới (API/Gemini, OCR tiếng Hàn, UI resume, output naming, hai layout test cũ, ba ToonCN). Sau refinement đã chạy lại focused suite 49 passed; chưa rerun full suite trên đúng revision cuối. Hai test layout cũ vẫn đỏ và cần điều tra riêng.
+- Trạng thái phần sửa bóng thoại: kiểm thử tập trung và replay ảnh thật đạt. Chưa commit; phải stage riêng các hunk của phiên này, giữ nguyên các thay đổi chưa commit có sẵn trong working tree.
+- Hướng dẫn sử dụng và tra cứu lỗi đã cập nhật. Diff/stage đã được rà soát: chỉ gồm các hunk xử lý bóng thoại, test mới và mục tiến độ phiên này; những file/hunk bẩn có sẵn vẫn để unstaged.
+- Test focused sau rà soát đạt 49/49; index chỉ gồm năm file thuộc phần sửa này. Tiếp theo: commit nội bộ riêng, không push.
+
 ## Nới khung thoại tối đa 1,5× — 28/11/2026
 
 - Giữ nguyên ưu tiên bố cục trong panel; nếu nội dung không vừa panel gốc, layout được mở rộng khung tối đa 1,5× chiều rộng và chiều cao panel, cắt ở biên ảnh và chia làn để tránh chồng các vùng OCR kề nhau. Bump `IMAGING_REVISION` lên v15.

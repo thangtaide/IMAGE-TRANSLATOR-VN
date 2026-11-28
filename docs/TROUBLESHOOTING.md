@@ -1,3 +1,18 @@
+## Fallback `FINAL_LAYOUT_COLLISION` ở câu trong cùng bóng thoại — 29/11/2026
+
+OCR có thể tách một câu thành nhiều box, nhất là mảnh cuối ở tail bóng suy
+nghĩ. Renderer hiện thử ghép mảnh ngắn vào panel sáng chỉ khi phần lớn box nằm
+trong panel, rồi dành làn dọc riêng cho từng box. Phần mở rộng chữ ưu tiên box
+OCR gốc và bị chặn tối đa 1,5×; không xóa xuyên viền panel. Nếu `LAYOUT_UNFIT`
+vẫn xuất hiện, xem ảnh nguồn cùng overlay OCR để xác nhận box nào bị nhận sai
+hoặc panel nào không được phát hiện. Không xóa fallback để ép coi trang là đã
+dịch; thử lại sau khi sửa box/override có hash và polygon đã xác minh.
+
+Đã replay job thật có 7 trang từng lỗi bằng cache OCR/bản dịch sẵn có, không
+gọi provider: 7/7 hoàn tất, 0 fallback. Ảnh QA để đối chiếu nằm ở
+`%TEMP%\itvn-thought-bubble-replay-3i6ma76j\translated-pipeline-final2\`;
+ảnh nguồn không bị thay đổi.
+
 ## Oracle Chap 42 ảnh 0023 — OCR nhầm watermark `zgw` — 24/11/2026
 
 Trang 23 trong `神谕 第四季 02` bị `TEXT_REMOVAL_FAILED` vì OCR đọc watermark mờ `zgw` thành chữ nhưng mask riêng không có pixel. Hai vùng thoại thật vẫn có mask. Đã thêm override chỉ khớp SHA-256, text và polygon ảnh 0023, nên các ảnh khác hoặc ảnh đã đổi hash không bị ảnh hưởng.

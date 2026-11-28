@@ -1,3 +1,14 @@
+## Bố trí chữ trong bóng thoại — 29/11/2026
+
+Với panel sáng, phẳng, renderer làm sạch thêm một dải nhỏ quanh box OCR nhưng
+giữ nguyên viền panel. Nếu nhiều vùng OCR thuộc cùng bóng thoại, các câu được
+chia làn theo thứ tự dọc; vùng chữ gốc là độ rộng ưu tiên để tránh tràn qua
+đường cong của bóng. Khi cần, làn được nới có giới hạn tối đa 1,5 lần box OCR
+và vẫn bị chặn bởi panel cùng các làn kế bên. Bóng suy nghĩ có thể có mảnh OCR
+ngắn ở phần viền/tail; mảnh chỉ được ghép vào panel khi nằm chủ yếu trong vùng
+sáng đã phát hiện. Nếu nội dung không thể đặt an toàn, tool giữ fallback và
+ghi lỗi layout thay vì phủ lên artwork hoặc bỏ bớt chữ.
+
 ## Tên file ảnh dịch — 24/11/2026
 
 Ảnh dịch thành công giữ tên ảnh nguồn, không gắn `.vi-<job-id>`. Nếu kết quả cùng tên đã được tool ghi nhận từ một lần chạy khác, lần dịch mới lưu ở `runs/<job-id>/` để bảo toàn bản trước. File có sẵn không có receipt hợp lệ hoặc đã bị chỉnh sửa không bị ghi đè.

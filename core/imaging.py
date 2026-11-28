@@ -14,7 +14,7 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v15-speech-panel-150-percent'
+IMAGING_REVISION = 'readable-outline-layout-v16-thought-bubble-lanes'
 EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
 
 
@@ -278,6 +278,37 @@ def _flat_light_bubble_bounds(rgb: np.ndarray, regions: list[OCRResult]):
             found.append(None)
     return found
 
+
+def _associate_flat_light_bubbles(regions: list[OCRResult], bounds: list[tuple | None]):
+    """Associate tight OCR fragments with a detected panel that contains them.
+
+    Short fragments near thought-bubble scallops can fail the connected
+    component size test on their own. Reuse a neighboring detected panel only
+    when the fragment center and most of its area are inside the panel.
+    """
+    panels = sorted({bound for bound in bounds if bound is not None},
+                    key=lambda panel: (panel[2]-panel[0])*(panel[3]-panel[1]))
+    associated = []
+    for region, direct in zip(regions, bounds):
+        if direct is not None:
+            associated.append(direct)
+            continue
+        x0, y0, x1, y1 = region.box
+        area = max(0, x1-x0)*max(0, y1-y0)
+        if not area:
+            associated.append(None)
+            continue
+        center_x, center_y = (x0+x1)/2, (y0+y1)/2
+        candidates = []
+        for panel in panels:
+            px0, py0, px1, py1 = panel
+            overlap = max(0, min(x1, px1)-max(x0, px0))*max(0, min(y1, py1)-max(y0, py0))
+            if px0 <= center_x < px1 and py0 <= center_y < py1 and overlap/area >= .5:
+                candidates.append((overlap/area, -(px1-px0)*(py1-py0), panel))
+        associated.append(max(candidates)[2] if candidates else None)
+    return associated
+
+
 def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -> Image.Image:
     rgb = np.array(image.convert('RGB'))
     if not regions:
@@ -305,14 +336,18 @@ def erase_text(image: Image.Image, regions: list[OCRResult], options: Options) -
     # antialiasing. On a detected flat speech panel, clean the complete OCR
     # rectangle but never cross the panel's connected light boundary.
     source_rgb = np.array(image.convert('RGB'))
-    bubble_bounds = _flat_light_bubble_bounds(source_rgb, regions)
+    bubble_bounds = _associate_flat_light_bubbles(
+        regions, _flat_light_bubble_bounds(source_rgb, regions))
     for region, bounds in zip(regions, bubble_bounds):
         if bounds is None:
             continue
-        x0, y0, x1, y1 = region.box
         bx0, by0, bx1, by1 = bounds
-        # Leave a small safety inset from the detected panel edge.
+        # Stay inside the panel and clear extra pixels around tight OCR crops
+        # so anti-aliased marks do not remain beside thought-bubble text.
         bx0, by0, bx1, by1 = bx0+1, by0+1, bx1-1, by1-1
+        x0, y0, x1, y1 = region.box
+        padding = max(2, min(5, int(options.mask_expand)+2))
+        x0, y0, x1, y1 = x0-padding, y0-padding, x1+padding, y1+padding
         x0, y0, x1, y1 = max(x0,bx0), max(y0,by0), min(x1,bx1), min(y1,by1)
         if x1 <= x0 or y1 <= y0:
             continue
@@ -795,7 +830,8 @@ class TextRenderer:
         protected_boxes = [list(r.box) if hasattr(r,'box') else list(r) for r in protected_regions]
         if image is not None and image.size != tuple(image_size):
             raise ValueError('Kích thước ảnh kiểm tra layout không khớp')
-        region_bubbles = (_flat_light_bubble_bounds(np.array(image.convert('RGB')), regions)
+        region_bubbles = (_associate_flat_light_bubbles(
+            regions, _flat_light_bubble_bounds(np.array(image.convert('RGB')), regions))
                           if image is not None else [None] * len(regions))
         constrained_bounds = {}
         expanded_panel_bounds = {}
@@ -819,28 +855,45 @@ class TextRenderer:
                     min(image_size[1], math.ceil(center_y+panel_height*.75)))
                 for position, group in enumerate(ordered):
                     sx0, sy0, sx1, sy1 = group['box']
-                    top = panel[1]+1
-                    bottom = panel[3]-1
-                    expanded_top = expanded_panel[1]
-                    expanded_bottom = expanded_panel[3]
+                    source_boxes = [regions[i].box for i in group['indices']]
+                    source_left = min(box[0] for box in source_boxes)
+                    source_right = max(box[2] for box in source_boxes)
+                    source_center = (source_left + source_right) / 2
+                    source_width = source_right - source_left
+                    source_top = min(box[1] for box in source_boxes)
+                    source_bottom = max(box[3] for box in source_boxes)
+                    # Reflow may use the vertical space between neighboring
+                    # source lines, but must not drift into the curved cap or
+                    # tail of the bubble where the rectangular bounds include
+                    # artwork outside the white interior.
+                    top = max(panel[1]+5, source_top-4)
+                    bottom = min(panel[3]-5, source_bottom+4)
                     if position:
                         previous = ordered[position-1]['box']
                         boundary = (previous[3]+sy0)//2
                         top = max(top, boundary)
-                        expanded_top = max(expanded_top, boundary)
                     if position+1 < len(ordered):
                         following = ordered[position+1]['box']
                         boundary = (sy1+following[1])//2
                         bottom = min(bottom, boundary)
-                        expanded_bottom = min(expanded_bottom, boundary)
-                    if (sx0 >= panel[0]+1 and sx1 <= panel[2]-1 and
-                            sy0 >= top and sy1 <= bottom and top < bottom):
-                        constrained_bounds[id(group)] = (panel[0]+1,top,panel[2]-1,bottom)
-                        if (sx0 >= expanded_panel[0] and sx1 <= expanded_panel[2] and
-                                sy0 >= expanded_top and sy1 <= expanded_bottom and
-                                expanded_panel[0] < expanded_panel[2] and expanded_top < expanded_bottom):
+                    if (source_width > 0 and source_top >= top and
+                            source_bottom <= bottom and top < bottom):
+                        # Keep the first reflow close to the source text's
+                        # measured width so text stays inside curved bubbles.
+                        # A second pass may widen this lane, but never beyond
+                        # 1.5x the source text width or the detected panel.
+                        safe_width = min(panel_width, source_width)
+                        safe_left = max(panel[0]+1, math.floor(source_center-safe_width/2))
+                        safe_right = min(panel[2]-1, safe_left+safe_width)
+                        constrained_bounds[id(group)] = (safe_left,top,safe_right,bottom)
+                        if len(ordered) == 1:
+                            expanded_panel_bounds[id(group)] = expanded_panel
+                        else:
+                            expanded_width = min(panel_width, math.ceil(source_width*1.5))
+                            expanded_left = max(panel[0]+1, math.floor(source_center-expanded_width/2))
+                            expanded_right = min(panel[2]-1, expanded_left+expanded_width)
                             expanded_panel_bounds[id(group)] = (
-                                expanded_panel[0],expanded_top,expanded_panel[2],expanded_bottom)
+                                expanded_left,top,expanded_right,bottom)
         plans = []
         for group in groups:
             indices = sorted(group['indices'])
@@ -925,8 +978,7 @@ class TextRenderer:
             # the detected panel first. If needed, allow a centered frame up to
             # 1.5x the panel dimensions, split at neighboring dialogue lanes.
             # Keep the original panel fit whenever it can hold the full text.
-            if bubble_bounds is not None and (fit is None or x0 < bubble_bounds[0] or
-                    y0 < bubble_bounds[1] or x1 > bubble_bounds[2] or y1 > bubble_bounds[3]):
+            if bubble_bounds is not None:
                 inner = bubble_bounds
                 inner_fit = self._fit_text(text,inner[2]-inner[0],inner[3]-inner[1],
                                            draw,alternate_wrap=True)
@@ -946,6 +998,11 @@ class TextRenderer:
                         fit = expanded_fit
                         bubble_bounded = True
                         bubble_expanded = True
+                    elif (fit is not None and (x0 < inner[0] or y0 < inner[1] or
+                            x1 > inner[2] or y1 > inner[3])):
+                        # Do not silently keep an earlier artwork-spanning
+                        # expansion when neither safe bubble lane can hold it.
+                        fit = None
             if fit is None:
                 raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
             font, wrapped, spacing, bbox = fit

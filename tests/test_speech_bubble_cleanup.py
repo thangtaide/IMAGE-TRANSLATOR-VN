@@ -1,7 +1,8 @@
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from core.imaging import TextRenderer, default_font, erase_text
+from core.imaging import (TextRenderer, _associate_flat_light_bubbles,
+                          _flat_light_bubble_bounds, default_font, erase_text)
 from core.types import OCRResult, Options
 
 
@@ -67,3 +68,52 @@ def test_dialogue_frame_can_grow_to_one_and_a_half_panel_size():
     assert y1-y0 <= 1.5*120+2
     assert ''.join(plan['wrapped'].split()) == ''.join(text.split())
     assert result.size == image.size
+
+
+def test_thought_bubble_short_fragment_joins_panel_and_gets_its_own_lane():
+    image = Image.new('RGB', (900, 600), '#52606e')
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((240, 130, 540, 330), fill='white', outline='#111111', width=3)
+    for box in ((270, 294, 318, 340), (315, 310, 362, 350), (360, 318, 405, 355)):
+        draw.ellipse(box, fill='white', outline='#111111', width=3)
+    font = ImageFont.truetype(str(default_font()), 16)
+    draw.text((323, 190), '原文内容较长', font=font, fill='black')
+    draw.text((451, 306), '的', font=font, fill='black')
+    regions = [_region('原文内容较长', (320, 187, 431, 214)),
+               _region('的', (449, 303, 474, 329))]
+
+    detected = _flat_light_bubble_bounds(np.asarray(image), regions)
+    associated = _associate_flat_light_bubbles(regions, detected)
+    assert detected[0] is not None and detected[1] is None
+    assert associated[1] == associated[0]
+
+    options = Options(erase_mode='white', foreground='black', font_min=8, font_max=10,
+                      stroke=1, mask_expand=1)
+    erased = erase_text(image, regions, options)
+    renderer = TextRenderer(options)
+    long_text = 'Đoạn suy nghĩ cần được giữ nguyên trọn vẹn.'
+    renderer.render(erased, regions, [long_text, 'đúng vậy'])
+
+    first, second = renderer.last_layout
+    assert first['layout_strategy'] in ('speech-panel-bounded-wrap', 'speech-panel-expanded-wrap')
+    assert not renderer._intersects(first['paint_box'], second['paint_box'])
+    assert ''.join(first['wrapped'].split()) == ''.join(long_text.split())
+
+
+def test_flat_bubble_cleanup_removes_extra_edge_pixels_without_touching_outline():
+    image = Image.new('RGB', (360, 240), '#52606e')
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((60, 30, 300, 205), fill='white', outline='#111111', width=3)
+    font = ImageFont.truetype(str(default_font()), 20)
+    draw.text((140, 90), '原文', font=font, fill='black')
+    # Simulate an anti-aliased source mark just outside the tight OCR polygon.
+    draw.point((135, 100), fill='black')
+    region = _region('原文', (138, 90, 180, 116))
+    options = Options(erase_mode='white', foreground='black', font_min=8, font_max=20,
+                      stroke=1, mask_expand=1)
+
+    erased = erase_text(image, [region], options)
+
+    assert erased.getpixel((135, 100)) == (255, 255, 255)
+    assert erased.getpixel((60, 120)) == image.getpixel((60, 120))
+    assert erased.getpixel((40, 120)) == image.getpixel((40, 120))
