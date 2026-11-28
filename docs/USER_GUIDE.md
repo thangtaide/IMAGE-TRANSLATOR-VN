@@ -563,6 +563,10 @@ nền có hoa văn, nền màu hoặc chữ dính vào artwork. Hãy kiểm tra 
 nếu không thể đặt trọn câu trong panel thì xử lý sẽ báo `LAYOUT_UNFIT`, không
 cố vẽ chữ tràn sang cảnh.
 
+Nếu câu dịch quá dài để vừa panel, layout có thể mở rộng khung tối đa 1,5 lần
+chiều rộng và chiều cao panel, giới hạn trong ảnh và chia làn giữa các vùng chữ
+kề nhau. Khung panel gốc vẫn được ưu tiên khi chứa đủ nội dung.
+
 Chương đủ file nhưng còn ảnh dự phòng có trạng thái **COMPLETED_WITH_WARNINGS**,
 không phải dịch thành công toàn chương. Tổng kết tách dịch hoàn chỉnh, dịch một
 phần (hiện bằng 0), ảnh gốc, không output, bỏ qua checkpoint và cần xem lại.

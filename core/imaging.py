@@ -14,7 +14,7 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v14-bounded-speech-panels'
+IMAGING_REVISION = 'readable-outline-layout-v15-speech-panel-150-percent'
 EMPTY_MASK_FALSE_POSITIVE_TEXTS = frozenset({'福', '3子'})
 
 
@@ -798,6 +798,7 @@ class TextRenderer:
         region_bubbles = (_flat_light_bubble_bounds(np.array(image.convert('RGB')), regions)
                           if image is not None else [None] * len(regions))
         constrained_bounds = {}
+        expanded_panel_bounds = {}
         if image is not None:
             # Give each text group its own vertical lane inside a shared panel.
             # This keeps longer translations away from neighboring dialogue.
@@ -809,19 +810,37 @@ class TextRenderer:
                     by_panel.setdefault(member_bounds[0], []).append(group)
             for panel, panel_groups in by_panel.items():
                 ordered = sorted(panel_groups, key=lambda item: (item['box'][1], item['box'][0]))
+                panel_width, panel_height = panel[2]-panel[0], panel[3]-panel[1]
+                center_x, center_y = (panel[0]+panel[2])/2, (panel[1]+panel[3])/2
+                expanded_panel = (
+                    max(0, math.floor(center_x-panel_width*.75)),
+                    max(0, math.floor(center_y-panel_height*.75)),
+                    min(image_size[0], math.ceil(center_x+panel_width*.75)),
+                    min(image_size[1], math.ceil(center_y+panel_height*.75)))
                 for position, group in enumerate(ordered):
                     sx0, sy0, sx1, sy1 = group['box']
                     top = panel[1]+1
                     bottom = panel[3]-1
+                    expanded_top = expanded_panel[1]
+                    expanded_bottom = expanded_panel[3]
                     if position:
                         previous = ordered[position-1]['box']
-                        top = max(top, (previous[3]+sy0)//2)
+                        boundary = (previous[3]+sy0)//2
+                        top = max(top, boundary)
+                        expanded_top = max(expanded_top, boundary)
                     if position+1 < len(ordered):
                         following = ordered[position+1]['box']
-                        bottom = min(bottom, (sy1+following[1])//2)
+                        boundary = (sy1+following[1])//2
+                        bottom = min(bottom, boundary)
+                        expanded_bottom = min(expanded_bottom, boundary)
                     if (sx0 >= panel[0]+1 and sx1 <= panel[2]-1 and
                             sy0 >= top and sy1 <= bottom and top < bottom):
                         constrained_bounds[id(group)] = (panel[0]+1,top,panel[2]-1,bottom)
+                        if (sx0 >= expanded_panel[0] and sx1 <= expanded_panel[2] and
+                                sy0 >= expanded_top and sy1 <= expanded_bottom and
+                                expanded_panel[0] < expanded_panel[2] and expanded_top < expanded_bottom):
+                            expanded_panel_bounds[id(group)] = (
+                                expanded_panel[0],expanded_top,expanded_panel[2],expanded_bottom)
         plans = []
         for group in groups:
             indices = sorted(group['indices'])
@@ -833,6 +852,7 @@ class TextRenderer:
             two_line_expansion = False
             structure_expansion = False
             bubble_bounded = False
+            bubble_expanded = False
             bubble_bounds = constrained_bounds.get(id(group))
             source_lines = self._source_line_count([regions[i] for i in indices])
             fit = self._fit_text(text, width, height, draw)
@@ -900,20 +920,34 @@ class TextRenderer:
                             self.options.font_min = configured_min
                         if fit is not None:
                             local_expansion = False
-                if fit is None:
-                    raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
             # Expansion heuristics optimize row count and font size, which can
             # send translated dialogue across a speech-bubble edge. Reflow in
-            # the detected panel if that happens, and fail explicitly if the
-            # complete text cannot fit inside it.
-            if bubble_bounds is not None and (x0 < bubble_bounds[0] or y0 < bubble_bounds[1] or
-                    x1 > bubble_bounds[2] or y1 > bubble_bounds[3]):
-                x0,y0,x1,y1 = bubble_bounds
-                width,height = x1-x0,y1-y0
-                fit = self._fit_text(text,width,height,draw,alternate_wrap=True)
-                if fit is None:
-                    raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa trong bóng thoại ({width}×{height}px).')
-                bubble_bounded = True
+            # the detected panel first. If needed, allow a centered frame up to
+            # 1.5x the panel dimensions, split at neighboring dialogue lanes.
+            # Keep the original panel fit whenever it can hold the full text.
+            if bubble_bounds is not None and (fit is None or x0 < bubble_bounds[0] or
+                    y0 < bubble_bounds[1] or x1 > bubble_bounds[2] or y1 > bubble_bounds[3]):
+                inner = bubble_bounds
+                inner_fit = self._fit_text(text,inner[2]-inner[0],inner[3]-inner[1],
+                                           draw,alternate_wrap=True)
+                if inner_fit is not None:
+                    x0,y0,x1,y1 = inner
+                    width,height = x1-x0,y1-y0
+                    fit = inner_fit
+                    bubble_bounded = True
+                else:
+                    expanded = expanded_panel_bounds.get(id(group))
+                    expanded_fit = (self._fit_text(text,expanded[2]-expanded[0],expanded[3]-expanded[1],
+                                                   draw,alternate_wrap=True)
+                                    if expanded is not None else None)
+                    if expanded_fit is not None:
+                        x0,y0,x1,y1 = expanded
+                        width,height = x1-x0,y1-y0
+                        fit = expanded_fit
+                        bubble_bounded = True
+                        bubble_expanded = True
+            if fit is None:
+                raise TextLayoutError(f'LAYOUT_UNFIT: bản dịch nhóm {indices} không vừa ({width}×{height}px) ở cỡ tối thiểu {self.options.font_min}; không cắt nội dung hoặc vẽ chồng.')
             font, wrapped, spacing, bbox = fit
             pad = 1 if local_expansion else 0
             x = x0 + pad - bbox[0] + ((width-2*pad-(bbox[2]-bbox[0]))/2 if self.options.alignment == 'center' else 0)
@@ -928,7 +962,8 @@ class TextRenderer:
             if 'layout_strategy' in group:
                 plans[-1].update(source_box=group['source_box'], layout_strategy=group['layout_strategy'])
             if bubble_bounded:
-                plans[-1].update(source_box=group['box'],layout_strategy='speech-panel-bounded-wrap')
+                plans[-1].update(source_box=group['box'],layout_strategy=
+                    'speech-panel-expanded-wrap' if bubble_expanded else 'speech-panel-bounded-wrap')
             elif [x0,y0,x1,y1] != group['box']:
                 plans[-1].update(source_box=group['box'],layout_strategy=
                     'source-structure-horizontal' if structure_expansion else
@@ -947,7 +982,7 @@ class TextRenderer:
         draw = ImageDraw.Draw(output)
         for plan in plans:
             font = ImageFont.truetype(str(self.font_path),plan['font_size'])
-            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap','two-line-font-height','source-structure-horizontal','speech-panel-bounded-wrap')
+            clipped = plan.get('layout_strategy') in ('local-flat-background-wrap','background-overlap-wrap','two-line-font-height','source-structure-horizontal','speech-panel-bounded-wrap','speech-panel-expanded-wrap')
             tile = output.crop(tuple(plan['box'])) if clipped else None
             painter = ImageDraw.Draw(tile) if clipped else draw
             origin = (plan['origin'][0]-plan['box'][0],plan['origin'][1]-plan['box'][1]) if clipped else tuple(plan['origin'])

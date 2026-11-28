@@ -42,3 +42,28 @@ def test_flat_white_bubble_cleanup_and_translation_stay_inside():
         assert plan['text'] in ('Bản dịch tiếng Việt thứ nhất dài hơn chữ gốc',
                                 'Câu dịch thứ hai cũng cần nằm trọn trong bóng thoại')
     assert result.size == (600, 400)
+
+
+def test_dialogue_frame_can_grow_to_one_and_a_half_panel_size():
+    image = Image.new('RGB', (600, 400), '#26303b')
+    ImageDraw.Draw(image).rounded_rectangle(
+        (180, 110, 400, 230), radius=14, fill='white', outline='#111111', width=2)
+    region = _region('原文', (218, 143, 278, 173))
+    ImageDraw.Draw(image).text((227, 148), '原文',
+                               font=ImageFont.truetype(str(default_font()), 13), fill='black')
+    options = Options(erase_mode='white', foreground='black', font_min=8, font_max=8,
+                      stroke=0, mask_expand=1)
+    erased = erase_text(image, [region], options)
+    text = 'Đây là nội dung dài cần được giữ nguyên đầy đủ. ' * 14
+
+    renderer = TextRenderer(options)
+    result = renderer.render(erased, [region], [text])
+
+    plan = renderer.last_layout[0]
+    assert plan['layout_strategy'] == 'speech-panel-expanded-wrap'
+    x0, y0, x1, y1 = plan['box']
+    assert x0 >= 0 and y0 >= 0 and x1 <= image.width and y1 <= image.height
+    assert x1-x0 <= 1.5*220+2
+    assert y1-y0 <= 1.5*120+2
+    assert ''.join(plan['wrapped'].split()) == ''.join(text.split())
+    assert result.size == image.size

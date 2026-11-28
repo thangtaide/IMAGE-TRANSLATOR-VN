@@ -1,3 +1,12 @@
+## Nới khung thoại tối đa 1,5× — 28/11/2026
+
+- Giữ nguyên ưu tiên bố cục trong panel; nếu nội dung không vừa panel gốc, layout được mở rộng khung tối đa 1,5× chiều rộng và chiều cao panel, cắt ở biên ảnh và chia làn để tránh chồng các vùng OCR kề nhau. Bump `IMAGING_REVISION` lên v15.
+- Thêm test bắt buộc đường mở rộng 1,5× với đoạn dài, giữ nguyên toàn bộ ký tự. Test liên quan đạt 35 passed, 1 skipped; `py_compile` đạt. `git diff --check` đạt sau khi sửa khoảng trắng cuối file hướng dẫn.
+- Pipeline smoke trên ảnh thật 0002/0003 sau đổi giới hạn đạt 2/2, 0 lỗi/fallback; ảnh được mở kiểm tra, bố cục thường vẫn giữ trong panel gốc. Kết quả tại `%TEMP%\itvn-balloon-forensics\pipeline-smoke-150\output\`.
+- Full suite v15: 764 passed, 11 failed, 8 skipped; 11 lỗi ở API/Gemini, OCR tiếng Hàn, UI resume, output naming, hai test layout hiện hữu và ToonCN. Không có lỗi mới trong test panel; không tuyên bố toàn repo đã xanh.
+- Trạng thái: triển khai, test liên quan và smoke ảnh thật đạt; commit phần v15 sau khi rà diff riêng. Giữ nguyên các thay đổi chưa commit khác trong working tree.
+- Tiếp theo: commit phần v15 đã kiểm thử; tiếp tục điều tra 11 test full-suite lỗi ở công việc sau.
+
 ## Làm sạch chữ và giữ bản dịch trong bóng thoại sáng — 28/11/2026
 
 - Đã bổ sung nhận diện panel sáng trung tính dạng phẳng; bước xóa làm sạch trọn box OCR bên trong panel và giữ an toàn biên panel. Layout mở rộng được giới hạn trong biên; nhiều box chung một panel được chia làn dọc. `IMAGING_REVISION` hiện là v14 để invalid cache kết quả cũ.
