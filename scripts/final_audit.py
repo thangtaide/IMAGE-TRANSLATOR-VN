@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-required = ['main.py', 'requirements.txt', 'README.md', 'PROJECT_STATUS.md', 'TEST_REPORT.md', 'AGENTS.md',
+required = ['main.py', 'requirements.txt', 'README.md', 'PROJECT_STATUS.md', 'docs/reports/TEST_REPORT.md', 'AGENTS.md',
             'install.bat', 'run.bat', 'build.bat', 'ImageTranslatorVN.spec']
 directories = ['config', 'ui', 'core', 'providers', 'models/ocr', 'models/translation', 'assets/fonts', 'assets/icons',
                'cache', 'logs', 'tests', 'scripts', 'output', 'dist']

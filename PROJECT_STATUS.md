@@ -1,3 +1,15 @@
+## Sửa 3 nhánh LAYOUT_UNFIT bóng thoại & tái tổ chức thư mục dự án — 30/11/2026
+
+- Tái hiện và sửa triệt để 3 lỗi `RENDER / LAYOUT_UNFIT` trên ảnh thật `0844.webp` (`Chap 9`), `1060.webp` và `1130.webp` (`Chap 11`) từ cache OCR + bản dịch AI Gemini AGY đã xác thực (0 request AI mới, hash ảnh nguồn không đổi):
+  1. `_recover_sparse_bands` (`core/imaging.py`): bổ sung tách đối xứng tại trung điểm phần giao (mỗi box dịch tối đa ≤ 8 px, mất diện tích ≤ 15%) khi một box riêng lẻ không gánh hết độ giao 9–16 px (`0844.webp` giao 13 px dọc nay tách 7 px + 7 px sạch sẽ).
+  2. `_separate_bubble_from_outside` + truyền `source_image` vào `plan_layout` (`core/imaging.py`): nhận diện biên bóng thoại trên ảnh trước khi inpaint (tránh việc xóa watermark sát góc làm thủng viền bóng thoại như ở `1060.webp`), đồng thời tách nhóm cột thoại trong bóng khỏi nhãn/watermark ngoài bóng chạm góc (`overlap ≤ 15%`).
+  3. Đệm dọc `±4 px` của `constrained_bounds` trong bóng thoại nay kẹp theo `protected_boxes` liền kề (`1130.webp` có vùng ký hiệu giữ nguyên `'2'` cách đáy câu thoại 1 px không còn bị khung đệm đè lên làm mất `inner_fit`).
+- Tăng `IMAGING_REVISION` lên `readable-outline-layout-v19-panel-boundary-separation`.
+- Kết quả xuất thật: `Chap 9/0844.webp`, `Chap 11/1060.webp`, `Chap 11/1130.webp` đều hoàn tất `1280×1557`, `skipped_regions=[]`, 0 fallback, bản cũ lưu dự phòng ngoài `Manga`.
+- Kiểm thử: `tests/test_tolerate_small_and_panel_neighbors.py` 11 passed (thêm 3 test tổng hợp cho 3 nhánh lỗi); bộ hồi quy layout/bubble/recovery 103 passed, 0 failed.
+- Dọn rác & tái tổ chức: giải phóng **1.844,36 MB (~1,84 GB)** dữ liệu tạm (`cache/pip`, `wheelhouse`, `downloads`, `build`, nội dung `output/`, `.pytest_cache`, `__pycache__`, log smoke cũ); gom 63 báo cáo lịch sử từ thư mục gốc và `docs/` vào `docs/reports/`, tạo mục lục `docs/README.md`, cập nhật `build.bat` tự xóa thư mục tạm `build/` sau khi đóng gói `dist/ImageTranslatorVN/ImageTranslatorVN.exe`.
+- NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+
 ## Giảm fallback cả trang và sửa lỗi bóng thoại — 29/11/2026
 
 - Nền: sau commit `b14dfd9` (bỏ mọi vùng OCR có mask rỗng trước khi dịch; người dùng chấp nhận hành vi này), nguyên nhân còn lại khiến cả trang về ảnh gốc là một nhóm chữ không xếp được bản dịch (`LAYOUT_UNFIT`).
@@ -95,7 +107,7 @@
 - Tự hiệu đính câu thoại thành “Đúng là không thấy gì thật... xem ra có tác dụng.” và chạy pipeline tool riêng ảnh 0161; sau đó chạy thêm QA riêng với PaddleOCR thật, bỏ qua OCR cache. Cả hai lượt đều hoàn tất OCR/override → xóa chữ → render → ghi ảnh 1280×720; output QA và production trùng SHA-256.
 - Ghi kết quả vào `../Manga/Oracle/Chap 17/0161.vi-761816cf.jpg`; xóa đúng fallback 0161 sau khi kiểm hash/đọc ảnh. Journal giờ `done`; kiểm tra folder thấy 192/192 ảnh dịch giải mã được, 0 fallback, 0 `.part`. Ảnh nguồn và 191 output khác được giữ nguyên. Không gọi AGY/Gemini/Groq/API hoặc dịch vụ tính phí.
 - `tests/test_stage2_recovery.py tests/test_gray_mask_two_lines.py`: 31 PASS. Full suite chưa chạy. Build `dist/ImageTranslatorVN/ImageTranslatorVN.exe` thành công; GUI smoke EXE PASS. `run.bat` và `run_updated.bat` đã trỏ tới bản mới. Smoke GUI không kiểm OCR/MT trong frozen runtime.
-- Chi tiết, hash và ảnh QA: [báo cáo sửa Chap 17/0161](docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Git CLI không có trong môi trường; xem Git & Fork handoff trong báo cáo.
+- Chi tiết, hash và ảnh QA: [báo cáo sửa Chap 17/0161](docs/reports/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Git CLI không có trong môi trường; xem Git & Fork handoff trong báo cáo.
 
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -104,7 +116,7 @@ NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 - Nguồn `../Manga/Oracle/13aaa`, đã tự dịch và xuất `../Manga/Oracle/Chap 13/0152.vi-fixed-20261118.jpg`, `0357.vi-fixed-20261118.jpg`, `0373.vi-fixed-20261118.jpg`. 0 AGY/API requests, không sửa DB/cache/journal hoặc ghi đè ảnh nguồn/kết quả cũ.
 - 0152: override có bằng chứng/hash bỏ OCR giả trên hoa văn cột. 0357: tách cụm nhãn dày khỏi thoại chỉ giao nhẹ, dùng khung đã tách làm blockers. 0373: ghép hàng nhãn quá thấp/sát nhau khi font_min không vừa. Mask bổ sung nét trắng không viền tối trên nền trung độ.
 - 173 test liên quan PASS/1 SKIP; ba ảnh replay với target cache và bản dịch thủ công đều PASS. Bản xuất thủ công mở vùng chứa dấu câu OCR bỏ sót, cache gốc giữ nguyên. Nền inpaint còn vệt, không coi là phục chế hoàn hảo.
-- EXE mới `dist/ImageTranslatorVN-20261117T172809147192Z/ImageTranslatorVN-20261117T172809147192Z.exe` đã build, replay ba ảnh thật source/EXE PASS, GUI offscreen EXE PASS; xem kiểm chứng cuối trong [báo cáo](docs/ORACLE13_REPAIR_20261118.md).
+- EXE mới `dist/ImageTranslatorVN-20261117T172809147192Z/ImageTranslatorVN-20261117T172809147192Z.exe` đã build, replay ba ảnh thật source/EXE PASS, GUI offscreen EXE PASS; xem kiểm chứng cuối trong [báo cáo](docs/reports/ORACLE13_REPAIR_20261118.md).
 - NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Ưu tiên giữ cấu trúc nguồn — 17/11/2026
@@ -113,7 +125,7 @@ Quy tắc này thay ưu tiên mở thành hai dòng ở bản trước: nguồn 
 
 Số dòng lấy từ dấu xuống dòng OCR và các hàng box; cache cũ đã gộp dòng bằng dấu cách thì phải ước lượng từ hình dạng hộp và lượng chữ. Đây là ưu tiên hình học, không đảm bảo khôi phục chính xác mọi dòng gốc. Chữ/đoạn dịch quá ngắn có thể cần ít dòng hơn nguồn. Không thay thuật toán OCR hoặc bản dịch trong cache.
 
-EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261117T154114722381Z.exe`. Giữ `_internal`, đóng EXE cũ trước khi dùng; `run_source.bat` cũng dùng source mới. `run.bat` vẫn có thể mở EXE baseline. 146 test liên quan PASS, 1 SKIP; EXE replay 5 fixture cấu trúc PASS, GUI offscreen và OCR+Argos E2E thật trên ảnh tổng hợp PASS. [Báo cáo](docs/SOURCE_STRUCTURE_LAYOUT_20261117.md).
+EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261117T154114722381Z.exe`. Giữ `_internal`, đóng EXE cũ trước khi dùng; `run_source.bat` cũng dùng source mới. `run.bat` vẫn có thể mở EXE baseline. 146 test liên quan PASS, 1 SKIP; EXE replay 5 fixture cấu trúc PASS, GUI offscreen và OCR+Argos E2E thật trên ảnh tổng hợp PASS. [Báo cáo](docs/reports/SOURCE_STRUCTURE_LAYOUT_20261117.md).
 
 ## Sửa mask xám và khung hai dòng — 17/11/2026
 
@@ -122,7 +134,7 @@ EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261
 - Sửa TEXT_REMOVAL_FAILED ở 0012/0025/0086 do watermark thân xám/viền tối bị detector trắng bỏ qua; bổ sung mask tương phản cục bộ, vẫn giữ lỗi mask rỗng thật.
 - Khung hai dòng ưu tiên cỡ chữ lớn, dùng 2×(ascent+descent+2×stroke)+spacing+10px, kiểm bbox thật/va chạm/mép ảnh/alpha. Noto size10/stroke1 cần44px, không dùng 2×10+10 để ước lượng thiếu dấu.
 - Regression liên quan 135 PASS/1 SKIP. Replay ba ảnh lỗi thật 3/3 PASS bằng OCR/target cache có hash journal, không gọi AI. Source OCR+Argos E2E và GUI offscreen PASS. Chưa coi là nghiệm thu chất lượng/phục hồi texture; chữ không được OCR phát hiện vẫn có thể còn.
-- Kết quả sửa riêng `output/erase-layout-20261117/replay/`; giữ ảnh gốc, output cũ, journal/cache. [Báo cáo](docs/ERASE_TWO_LINES_20261117.md).
+- Kết quả sửa riêng `output/erase-layout-20261117/replay/`; giữ ảnh gốc, output cũ, journal/cache. [Báo cáo](docs/reports/ERASE_TWO_LINES_20261117.md).
 - NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Cài đủ OCR, dịch Offline và font — 17/11/2026
@@ -133,7 +145,7 @@ EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261
 - GUI Qt offscreen smoke PASS; OCR Trung giản thể → Argos → mask/inpaint/render/export trên fixture tổng hợp PASS thật, không mock. Không kiểm chứng desktop bằng mắt hoặc build EXE.
 - Anh/phồn thể/Hàn đều nạp model và suy luận OCR/dịch được. Đây chỉ là kiểm tra chạy: OCR Hàn sai rõ trên fixture; bản dịch Anh/phồn thể mất nội dung. Không coi PASS kỹ thuật là đạt chất lượng.
 - M2M100 là provider tùy chọn chưa có weights/convert; không cần cho Argos mặc định. Chưa thiết lập tài khoản/key dịch AI; không gọi API hoặc dịch vụ tính phí.
-- Mở `run_source.bat` để dùng source; chọn ngôn ngữ cụ thể và Offline Argos. Chi tiết: [báo cáo model](docs/SETUP_MODELS_20261117.md).
+- Mở `run_source.bat` để dùng source; chọn ngôn ngữ cụ thể và Offline Argos. Chi tiết: [báo cáo model](docs/reports/SETUP_MODELS_20261117.md).
 - Evidence: `logs/setup-models-download-20261117.log`, `logs/install-audit-20261117T144928Z/`, `logs/gui-smoke-20261117T144953Z-465819/`, `output/e2e-validation/20261117T145003Z-021a74/`, `logs/setup-models-20261117-verified/`.
 - NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -145,7 +157,7 @@ EXE mới `dist/ImageTranslatorVN-20261117T154114722381Z/ImageTranslatorVN-20261
 - Kiểm tra thực tế: pip check PASS, imports 16/16 PASS, pins 18/18 PASS, audit Ready True. Evidence: `logs/install-audit-20261117T123538Z/`.
 - Chưa chạy build.bat, test suite, GUI hoặc OCR/dịch thật. Chưa tải model: model ngoài EXE không phải prerequisite cho build mặc định.
 - Có thể chạy `.\build.bat` tại project root. Không suy ra EXE/runtime PASS từ kết quả setup.
-- Chi tiết: [báo cáo setup](docs/SETUP_20261117.md). NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
+- Chi tiết: [báo cáo setup](docs/reports/SETUP_20261117.md). NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Renderer: cho phép mở rộng chữ lấn nền — 14/11/2026
 
@@ -160,7 +172,7 @@ và 160×44, font 20/hai dòng. Case 0257 receipt cũ giữ nguyên layout. 194 
 liên quan PASS (không full suite); không OCR/dịch lại, không ghi checkpoint.
 Thư mục source chương 11 không còn ở vị trí cũ sau source replay; không tự
 khôi phục dữ liệu. Giữ ảnh QA và phân biệt EXE fixture với source thật.
-[Báo cáo](docs/LAYOUT_BACKGROUND_OVERLAP.md), evidence
+[Báo cáo](docs/reports/LAYOUT_BACKGROUND_OVERLAP.md), evidence
 `output/layout-overlap-20261113T185141Z/`.
 Build.bat PASS; EXE frozen fixture PASS, bytecode renderer khớp source.
 EXE: `dist/ImageTranslatorVN-20261113T185906439443Z/ImageTranslatorVN-20261113T185906439443Z.exe`.
@@ -188,7 +200,7 @@ preserved_regions để chặn mở rộng lên chữ cần giữ. Không invali
 và EXE replay 0257 PASS; 402 file dữ liệu/source/fallback/EXE baseline nguyên
 hash. Ảnh sửa để review riêng, không ghi đè output production.
 EXE: `dist/ImageTranslatorVN-20261113T183157119104Z/ImageTranslatorVN-20261113T183157119104Z.exe`.
-[Báo cáo](docs/LAYOUT_UNFIT_0257_FIX.md), evidence `output/layout-wrap-20261113T181450Z/`.
+[Báo cáo](docs/reports/LAYOUT_UNFIT_0257_FIX.md), evidence `output/layout-wrap-20261113T181450Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Qoder 20 trang/batch, chữ trắng và REQUEST_BUDGET — 14/11/2026
@@ -210,7 +222,7 @@ hash; hai thay đổi mong đợi là config hiện tại/config mẫu. Index 8 
 có sẵn giữ nguyên. Không sửa pipeline ảnh hoặc EXE cũ.
 
 EXE: `dist/ImageTranslatorVN-20261113T175152999651Z/ImageTranslatorVN-20261113T175152999651Z.exe`.
-[Báo cáo](docs/QODER_BATCH_STYLE_FIX.md), evidence `output/qoder-batch-style-20261113T174540Z/`.
+[Báo cáo](docs/reports/QODER_BATCH_STYLE_FIX.md), evidence `output/qoder-batch-style-20261113T174540Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Sửa Sonus báo MODEL_UNAVAILABLE — 13/11/2026
@@ -229,7 +241,7 @@ giữ nguyên hash, gồm config/DB/checkpoint/EXE cũ. Không sửa pipeline �
 EXE sửa: `dist/ImageTranslatorVN-20261113T165328912911Z/ImageTranslatorVN-20261113T165328912911Z.exe`.
 Đóng bản cũ, mở bản này và chủ động Tiếp tục; không xóa cache. Batch bị bản cũ
 loại chưa có response trong receipt nên phần pending cần gửi lại, có thể tốn
-Credits. [Chi tiết](docs/QODER_SONUS_FIX.md), evidence
+Credits. [Chi tiết](docs/reports/QODER_SONUS_FIX.md), evidence
 `output/qoder-model-fix-20261113T164915Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -251,7 +263,7 @@ config mẫu là thay đổi source có chủ đích. Không xóa cache/DB/outpu
 
 Build.bat và EXE smoke PASS, module Qoder có trong gói; không bundle CLI/auth.
 EXE cuối: `dist/ImageTranslatorVN-20261113T162335164318Z/ImageTranslatorVN-20261113T162335164318Z.exe`.
-[Setup](docs/QODER_CLI_SETUP.md), [báo cáo và giới hạn](docs/QODER_CLI_REPORT.md),
+[Setup](docs/QODER_CLI_SETUP.md), [báo cáo và giới hạn](docs/reports/QODER_CLI_REPORT.md),
 evidence `output/qoder-integration-20261113T160329Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -276,7 +288,7 @@ Build lại sau sửa nhãn tiến trình Gemini → Groq, 56 test PASS; bản c
 reopen/DPI/HTTP fixture PASS. Live chạy ở build đầu; bytecode provider/pipeline/
 OCR/render hai bản giống nhau, không gọi live thêm sau khi đủ ba request.
 Config/DB/checkpoint/EXE cũ nguyên hash. [Hướng dẫn](docs/GROQCLOUD_SETUP.md),
-[báo cáo](docs/GROQCLOUD_REPORT.md), evidence `output/groq-setup-20261111T224304Z/`.
+[báo cáo](docs/reports/GROQCLOUD_REPORT.md), evidence `output/groq-setup-20261111T224304Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
 ## Bắt đầu dịch giữ Sonnet đã chọn — 12/11/2026
@@ -292,7 +304,7 @@ Cancel, mở lại, DPI 100/150% PASS với worker fixture, 0 request AGY thật
 Đã build và chạy EXE mới:
 `dist/ImageTranslatorVN-20261111T192625787431Z/ImageTranslatorVN-20261111T192625787431Z.exe`.
 Config, DB/checkpoint và EXE cũ nguyên hash. Không đổi OCR/renderer/parser.
-[Chi tiết và kết quả regression bổ sung](docs/SONNET_START_FIX.md), evidence
+[Chi tiết và kết quả regression bổ sung](docs/reports/SONNET_START_FIX.md), evidence
 `output/sonnet-start-fix-20261111T192349Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -309,7 +321,7 @@ PaddleOCR + Argos zh→en→vi + inpaint/render offline thật PASS trên ảnh 
 tính, network/AGY 0 lần gọi. E2E Anh ban đầu FAIL do thiếu det-en; không tự
 tải model. Không xử lý lại ảnh Chap 27 có nội dung tình dục trực diện, không
 xuất thêm ảnh vào thư mục truyện. Chưa build EXE, config/DB/checkpoint/EXE cũ
-nguyên hash. [Báo cáo và cách dùng](docs/OFFLINE_LAYOUT_FIX.md), evidence
+nguyên hash. [Báo cáo và cách dùng](docs/reports/OFFLINE_LAYOUT_FIX.md), evidence
 `output/offline-layout-20261111T185101Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -333,7 +345,7 @@ full suite hoặc khẳng định mức effort nội bộ khi CLI chỉ echo mod
 Đã chạy build.bat và kiểm EXE mới:
 `dist/ImageTranslatorVN-20261111T165120860976Z/ImageTranslatorVN-20261111T165120860976Z.exe`.
 Config người dùng và EXE baseline nguyên hash; dữ liệu QA riêng dưới output.
-[Báo cáo](docs/AI_MODEL_SETTINGS_REPORT.md),
+[Báo cáo](docs/reports/AI_MODEL_SETTINGS_REPORT.md),
 [hướng dẫn](docs/AI_MODEL_SETTINGS.md), evidence
 `output/ai-model-settings-20261111T162337Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
@@ -359,7 +371,7 @@ normal/cache/fresh/cancel/reopen/resume PASS, không gọi AGY thêm. Lần QA �
 FAIL do truyền 3 fixture cho driver đòi 1, đã chạy lại đúng 1 fixture PASS.
 527 file dữ liệu và EXE cũ nguyên hash. Không tuyên bố hết lỗi provider/filter.
 EXE: `dist/ImageTranslatorVN-20261111T144631162670Z/ImageTranslatorVN-20261111T144631162670Z.exe`.
-[Báo cáo và dữ kiện](docs/AGY_RECURRING_20261111.md), evidence
+[Báo cáo và dữ kiện](docs/reports/AGY_RECURRING_20261111.md), evidence
 `output/agy-recurring-20261111T045708Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -383,7 +395,7 @@ Smoke dùng target fixture; không tuyên bố có lượt dịch Low thật m�
 regression toàn project. Không sửa OCR/mask/inpaint/renderer, không đổi EXE cũ.
 
 EXE: `dist/ImageTranslatorVN-20261110T191355235181Z/ImageTranslatorVN-20261110T191355235181Z.exe`.
-[Báo cáo/cách dùng/giới hạn](docs/ONLINE_TRANSLATION_TRUST.md), evidence
+[Báo cáo/cách dùng/giới hạn](docs/reports/ONLINE_TRANSLATION_TRUST.md), evidence
 `output/ai-numeric-policy-20261110T185605Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -405,7 +417,7 @@ mask/inpaint/renderer; không chạm production journal hoặc output đã thàn
 
 Chưa build/chạy EXE vì provider vẫn chặn kiểm thử source end-to-end. Cần quota
 khả dụng trở lại trước khi tiếp tục nghiệm thu; EXE cũ chưa chứa sửa đổi này.
-[Báo cáo](docs/AGY_PAGE67_QUOTA_REPORT.md), evidence
+[Báo cáo](docs/reports/AGY_PAGE67_QUOTA_REPORT.md), evidence
 `output/agy-page67-20261110T181103Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -427,7 +439,7 @@ Regression chọn lọc 182 test khác nhau PASS sau sửa PATH tiến trình ch
 137 layout ảnh khác giống baseline; 294 file dữ liệu và 12 EXE cũ nguyên hash.
 Không chạy full suite/live AGY, không build EXE. Bản EXE cũ chưa chứa sửa đổi.
 
-[Báo cáo/ảnh trước sau/giới hạn](docs/SELECTIVE_RECOVERY_0014_0029_0085.md).
+[Báo cáo/ảnh trước sau/giới hạn](docs/reports/SELECTIVE_RECOVERY_0014_0029_0085.md).
 Evidence `output/selective-recovery-20261110T165759Z/`.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -452,7 +464,7 @@ và replay cache thật trên EXE cuối PASS, không gọi thêm. Production by
 60 module + main giữ nguyên so với bản AGY đã chạy. Giữ 5 EXE trước nhiệm vụ và mọi
 output/cache cũ. Không thêm dependency/model hoặc Stage.
 
-[Hướng dẫn](docs/CACHE_UI_GUIDE.md) · [Báo cáo/ảnh/giới hạn](docs/CACHE_UI_REPORT.md).
+[Hướng dẫn](docs/CACHE_UI_GUIDE.md) · [Báo cáo/ảnh/giới hạn](docs/reports/CACHE_UI_REPORT.md).
 Evidence `output/cache-ui-acceptance-20261110T140037Z/`. Không cam kết máy sạch
 hoặc website live của các mục SKIP. NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
 
@@ -474,7 +486,7 @@ EXE mới đã build và kiểm thử pipeline thực:
 Giữ toàn bộ onedir và `_internal` dưới project/dist; dùng models/font hiện có,
 chưa nghiệm thu máy sạch. Bốn EXE cũ giữ nguyên hash.
 
-[Báo cáo nguyên nhân, ảnh, test, build và giới hạn](docs/READABILITY_ACCEPTANCE_20261110.md).
+[Báo cáo nguyên nhân, ảnh, test, build và giới hạn](docs/reports/READABILITY_ACCEPTANCE_20261110.md).
 Evidence mới `output/acceptance-20261110T114108Z/`. Các mục phía dưới là lịch
 sử, bao gồm trạng thái chưa build/chưa có Node của lượt trước.
 NO_COMMIT · NO_PUSH · NO_TAG · NO_DESTRUCTIVE_GIT.
@@ -502,7 +514,7 @@ Lưu render_layout trong metadata; revision mới tách cache ảnh cũ, không 
 Nội dung chính16–28px, credit10px. Theo tiêu chí mới chấp nhận vệt nền nhẹ:
 **ĐẠT khả năng đọc trên3ảnh này**, không khẳng định phục hồi nền hoàn hảo hay
 chất lượng mọi ảnh. Không full regressionPASS; xem số liệu cuối và giới hạn
-môi trường Node trong [báo cáo](docs/READABILITY_REPORT.md).
+môi trường Node trong [báo cáo](docs/reports/READABILITY_REPORT.md).
 
 Chỉ source mới được sửa; không build EXE, không thêm Stage/model hoặc gọi AGY.
 Ảnh nguồn/output cũ và database được kiểm hash; không xóa cache/DB/output.
@@ -522,7 +534,7 @@ Không đổi model, guard, tài khoản, key hoặc tự retry. Người dùng 
 trong PowerShell và hoàn tất đăng nhập, rồi chủ động Tiếp tục. Chưa chứng minh
 backend nhận OCR hoặc model khả dụng. Không sửa journal/cache/output cũ.
 Chỉ kiểm tra AST, không chạy bộ test/GUI/dịch. Xem
-[báo cáo](docs/AGY_AUTH_REQUIRED_20261110.md) và BUILD_REPORT cho binary mới.
+[báo cáo](docs/reports/AGY_AUTH_REQUIRED_20261110.md) và BUILD_REPORT cho binary mới.
 
 Build bản sửa thành công tại
 `dist/ImageTranslatorVN-20261110T091547241775Z/ImageTranslatorVN-20261110T091547241775Z.exe`.
@@ -575,7 +587,7 @@ translate-zh_en-1_9, translate-en_vi-1_9. Không cài M2M100/model ngôn ngữ k
 Không chạy unittest/pytest/import audit/GUI/E2E/build; không xác nhận ứng dụng
 hoặc EXE chạy thành công trên máy này. Mở source bằng `run_source.bat`.
 
-Evidence và Git & Fork Handoff: [SETUP_20261110.md](docs/SETUP_20261110.md).
+Evidence và Git & Fork Handoff: [SETUP_20261110.md](docs/reports/SETUP_20261110.md).
 Checkout là bản giải nén không có `.git`: GIT_REPOSITORY_NOT_INITIALIZED.
 NO_COMMIT, NO_PUSH, NO_TAG, NO_DESTRUCTIVE_GIT.
 
@@ -599,7 +611,7 @@ targeted cuối67PASS sau bổ sung startup và dọn file tạm an toàn. Dữ 
 Không build/Git commit. Giới hạn: chỉ3/316ảnh được tải QA, không nghiệm thu
 OCR/MT/render ToonCN thật. Người dùng Reload bridge mã cuối rồi mở lại source,
 bật kết nối và chọn chương cần dịch. Xem [hướng dẫn](extensions/tooncn_bridge/README.md)
-và [báo cáo](docs/TOONCN_ADAPTER_INVESTIGATION.md).
+và [báo cáo](docs/reports/TOONCN_ADAPTER_INVESTIGATION.md).
 
 ## ToonCN — chưa tích hợp, truy cập bị challenge, 09/11/2026
 
@@ -630,7 +642,7 @@ Cloudflare "Just a moment..."; dừng, không vượt challenge. Công cụ web 
 Chưa có danh sách ảnh hoặc mẫu tải hợp lệ, không viết parser phỏng đoán/
 đăng ký hỗ trợ giả. AGY/source production không sửa,0lượt dịch;40test nguồn
 local/mock PASS,30.710stat/243SHA giữ nguyên. Xem
-[khảo sát ToonCN](docs/TOONCN_ADAPTER_INVESTIGATION.md). Không gọi đây là
+[khảo sát ToonCN](docs/reports/TOONCN_ADAPTER_INVESTIGATION.md). Không gọi đây là
 nghiệm thu ToonCN hoặc yêu cầu người dùng cung cấp DOM.
 
 ## AGY Batch chương5 đã đủ109ảnh sau sửa runner, 09/11/2026
@@ -650,7 +662,7 @@ chấp nhận. Nguyên nhân upstream lượt cũ không có terminal vẫn chư
 Không đổi planner, guard hooks/MCP, numeric/glossary, model hoặc provider khác.
 Source/default và setting cá nhân AGY đổi300s có backup riêng. Không sửa DB,
 journal/output lịch sử; journal/DB của đúng QA Batch tiếp tục bằng ResumeStore
-có sẵn. Xem [nghiệm thu và lịch sử](docs/AGY_CHAPTER5_ACCEPTANCE_REPORT.md).
+có sẵn. Xem [nghiệm thu và lịch sử](docs/reports/AGY_CHAPTER5_ACCEPTANCE_REPORT.md).
 
 Regression cuối: pytest521PASS/10SKIP/0FAIL; unittest531ca=521PASS/10SKIP/
 0ERROR,208.609s. Lượt unittest đầu có1lỗi fixture downloader không tái hiện khi
@@ -683,7 +695,7 @@ Regression cuối:pytest510pass/10skip/0fail; unittest bootstrap510pass/10skip/
 bootstrap runtime trước Qt khắc phục, không đổi dependencies/runtime source.
 29.285stat/2.514SHA bảo vệ: chỉ hooks.json đổi có chủ đích, không mất file.
 
-Xem [báo cáo nghiệm thu AGY chương5](docs/AGY_CHAPTER5_ACCEPTANCE_REPORT.md)
+Xem [báo cáo nghiệm thu AGY chương5](docs/reports/AGY_CHAPTER5_ACCEPTANCE_REPORT.md)
 và evidence logs/agy-chapter5-20261109T105339Z/. Không build/commit/push.
 
 ## Điều tra AGY guard: 59/109 trang và attempt e0b09af0, 09/11/2026
@@ -703,7 +715,7 @@ tường minh nhưng chưa chứng minh chặn nhầm file hiện tại. File ho
 nên chưa chứng minh đầy đủ lịch sử thay đổi hoặc người ghi. Docs không pin
 CLI1.5.3; cần xác minh effective configuration riêng trước hotfix schema.
 
-Xem [điều tra lịch sử guard và attempt e0b09af0](docs/AGY_GUARD_HISTORY_AND_ATTEMPT_E0B09AF0_FORENSIC.md).
+Xem [điều tra lịch sử guard và attempt e0b09af0](docs/reports/AGY_GUARD_HISTORY_AND_ATTEMPT_E0B09AF0_FORENSIC.md).
 Giữ toàn bộ thay đổi Stage3G/H/I/J và dữ liệu cũ; không thực hiện phương án sửa
 được đề xuất. Không tuyên bố root cause backend TIMEOUT/quota đã xác định.
 
@@ -736,7 +748,7 @@ người dùng xác nhận đóng app đúng khung giờ, phù hợp closeEvent 
 config mới, không hoàn nguyên; chi tiết trong báo cáo, không ghi toàn bộ hash
 giữ nguyên. Cache/DB/journal/output/model/EXE/hooks/MCP không đổi.
 
-Xem [báo cáo Stage3J](docs/STAGE3J_AGY_PREFLIGHT_AND_FRESH_RERUN.md), hướng dẫn
+Xem [báo cáo Stage3J](docs/reports/STAGE3J_AGY_PREFLIGHT_AND_FRESH_RERUN.md), hướng dẫn
 người dùng và troubleshooting. Giữ nguyên lịch sử/tất cả thay đổi Stage3G/H/I
 chưa commit; không Stage3K, không commit/push/tag hoặc build EXE.
 
@@ -766,7 +778,7 @@ Tái dựng job ID khớp khi service identity đổi từ hợp lệ sang unava
 constructor lỗi. Cần xử lý cấu hình ngoài app an toàn; thay đổi chính sách
 pause preflight thay fallback là đề xuất riêng, chưa triển khai/kiểm thử.
 
-Xem [báo cáo Stage3I](docs/STAGE3I_AGY_BLOCK_AND_ORIGIN_FORENSIC.md) để đọc
+Xem [báo cáo Stage3I](docs/reports/STAGE3I_AGY_BLOCK_AND_ORIGIN_FORENSIC.md) để đọc
 bằng chứng, bảo toàn và hướng dẫn thủ công. Không chạy test/GUI/AGY/API/build,
 không commit. Giữ nguyên source Stage3G/3H chưa commit và các kết luận lịch sử.
 
@@ -793,7 +805,7 @@ Không có bằng chứng quota hoặc lý do sâu hơn; không tăng timeout ho
 
 Không chạy test/GUI/AGY/API/build; chỉ AST/diff và đọc/hash dữ liệu. Git đang có
 thay đổi Stage3G chưa commit, giữ nguyên và tách delta Stage3H trong evidence.
-Xem [báo cáo Stage3H](docs/STAGE3H_MAIN_UI_AND_TIMEOUT_FORENSIC.md) để đọc phạm
+Xem [báo cáo Stage3H](docs/reports/STAGE3H_MAIN_UI_AND_TIMEOUT_FORENSIC.md) để đọc phạm
 vi bảo toàn, giới hạn và hướng dẫn tự nghiệm thu. Các PASS bên dưới là lịch sử.
 
 ## Stage3G — whole AGY một lần và batch24, 09/11/2026
@@ -816,7 +828,7 @@ mạng, không sửa dữ liệu/cache/DB/journal/output production hoặc artif
 Whole stdin16MB/argv30kUTF16/output1MB là giới hạn an toàn, không khẳng định
 CLI/model chấp nhận mọi chương lớn. Timeout whole600s, cấu hình10–1800.
 Git baseline main/a0ea3bb sạch; không stage/commit/push. Xem
-[STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md](docs/STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md).
+[STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md](docs/reports/STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md).
 497PASS/10SKIPPED bên dưới là lịch sử Stage3F, không phải test Stage3G.
 
 ## Stage3F — Whole Chapter Translation offline/mock, 09/11/2026
@@ -849,7 +861,7 @@ Không thay Options/batch recipe/journal schema, TranslationService/numeric
 literal-numbers-v2-signed hoặc provider/default cũ. Whole mode hiện chỉ local
 Argos/mock, chưa nối AGY thật. Git main/HEAD9e20d09, giữ thay đổi Stage3D.3 có
 sẵn, không stage/commit/push. Báo cáo:
-[STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md](docs/STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md).
+[STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md](docs/reports/STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md).
 Evidence logs/stage3f-20261109T024010Z, preservation-acceptance.json và hai
 runner acceptance. Người dùng tự review trong Fork; không chuyển stage khác.
 
@@ -861,7 +873,7 @@ PERMISSION_DENIED, attempt ID riêng. Đây là response mới, không phải ha
 báo SAVED_ERROR. Nguyên nhân quyền cụ thể vẫn **ACCESS_DENIED_ROOT_CAUSE_UNPROVEN**:
 message/details/ErrorInfo.metadata không được lưu. Không kết luận phải bật
 billing, đổi key hoặc model; hướng kiểm tra Console chỉ đọc nằm trong
-[báo cáo forensic](docs/STAGE3D3_HTTP403_FORENSIC_REPORT.md).
+[báo cáo forensic](docs/reports/STAGE3D3_HTTP403_FORENSIC_REPORT.md).
 
 60 test local/mock PASS, 0FAIL/0SKIP; không chạy lại full regression vì không
 đổi source. 2.500/2.500 file bảo vệ giữ nguyên SHA256, gồm bốn EXE. Lượt này

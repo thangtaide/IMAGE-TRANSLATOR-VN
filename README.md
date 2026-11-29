@@ -12,7 +12,7 @@ render một ảnh từ EXE PASS. Đã dùng 3/3 request (lượt đầu 429, ha
 EXE mới đã chạy GUI, Save/Cancel, mở lại và pipeline HTTP fixture sau sửa nhãn;
 pipeline live đã PASS trên bản trước sửa nhãn với cùng bytecode provider/OCR/render:
 `dist/ImageTranslatorVN-20261111T230840399194Z/ImageTranslatorVN-20261111T230840399194Z.exe`.
-Giữ `_internal`. [Hướng dẫn](docs/GROQCLOUD_SETUP.md) · [Báo cáo](docs/GROQCLOUD_REPORT.md).
+Giữ `_internal`. [Hướng dẫn](docs/GROQCLOUD_SETUP.md) · [Báo cáo](docs/reports/GROQCLOUD_REPORT.md).
 
 ## Sửa Sonnet tự trở về Gemini khi Bắt đầu — 12/11/2026
 
@@ -22,7 +22,7 @@ tục/Thử lại ảnh lỗi** giữ model của run cũ mà không đổi pref
 fixture không gọi AGY. Bản mới đã build/chạy/mở lại:
 `dist/ImageTranslatorVN-20261111T192625787431Z/ImageTranslatorVN-20261111T192625787431Z.exe`.
 Giữ `_internal`, đóng bản EXE cũ trước khi mở bản này.
-[Nguyên nhân, kiểm thử và ảnh bằng chứng](docs/SONNET_START_FIX.md).
+[Nguyên nhân, kiểm thử và ảnh bằng chứng](docs/reports/SONNET_START_FIX.md).
 
 ## Renderer offline: box OCR giao nhẹ ở góc — 12/11/2026
 
@@ -30,7 +30,7 @@ Source đã sửa LAYOUT_UNFIT do gộp vùng thưa từ các box giao nhẹ ở
 Chỉ thu hẹp vùng đặt chữ trong giới hạn an toàn, giữ đủ nội dung và kiểm tra
 va chạm. Không thay engine OCR/mask; mask rỗng vẫn báo lỗi. 174 test liên
 quan PASS; OCR + Argos + render offline thật PASS trên fixture trung tính.
-Chưa build lại EXE. [Chi tiết, ảnh minh họa và giới hạn](docs/OFFLINE_LAYOUT_FIX.md).
+Chưa build lại EXE. [Chi tiết, ảnh minh họa và giới hạn](docs/reports/OFFLINE_LAYOUT_FIX.md).
 
 ## Chọn model AI trong Cài đặt — 11/11/2026
 
@@ -47,7 +47,7 @@ INVALID_RESPONSE/AGENT_TURNS**, nên **CHƯA ĐẠT toàn bộ model**. Đã dù
 smoke model/ToonCN 40 PASS (hai bộ trùng chín test), không phải full suite.
 
 [Hướng dẫn, model ID/effort](docs/AI_MODEL_SETTINGS.md) ·
-[Báo cáo, ảnh GUI và giới hạn nghiệm thu](docs/AI_MODEL_SETTINGS_REPORT.md).
+[Báo cáo, ảnh GUI và giới hạn nghiệm thu](docs/reports/AI_MODEL_SETTINGS_REPORT.md).
 
 ## AGY: lỗi kết nối/bộ lọc và model Low — 11/11/2026
 
@@ -60,7 +60,7 @@ EXE mới đã build, chạy GUI và offline E2E:
 `dist/ImageTranslatorVN-20261111T144631162670Z/ImageTranslatorVN-20261111T144631162670Z.exe`.
 Giữ `_internal`, đóng bản EXE cũ. Source AGY Low thật 3 fixture PASS; regression
 liên quan 201 PASS. Batch trang 112 vẫn bị provider chặn, không tuyên bố đã gỡ
-bộ lọc. [Báo cáo và bằng chứng](docs/AGY_RECURRING_20261111.md).
+bộ lọc. [Báo cáo và bằng chứng](docs/reports/AGY_RECURRING_20261111.md).
 
 ## Bản dịch online và Flash Low — 11/11/2026
 
@@ -72,7 +72,7 @@ provider, mask/xóa chữ và layout vẫn được báo đúng. Cấu hình hi�
 EXE mới đã build/chạy GUI và contract smoke:
 `dist/ImageTranslatorVN-20261110T191355235181Z/ImageTranslatorVN-20261110T191355235181Z.exe`.
 Giữ `_internal` bên cạnh EXE. 283 test liên quan PASS; không gọi dịch thêm.
-[Chi tiết, ảnh 0020 đã khôi phục và hai lỗi mask còn lại](docs/ONLINE_TRANSLATION_TRUST.md).
+[Chi tiết, ảnh 0020 đã khôi phục và hai lỗi mask còn lại](docs/reports/ONLINE_TRANSLATION_TRUST.md).
 
 ## Giao diện mới, cache an toàn và dịch lại từ đầu — 10/11/2026
 
@@ -89,7 +89,7 @@ gate GUI sớm của QA được sửa và kiểm lại bằng cache, không g�
 EXE cuối kiểm Offline thật, cache/fresh/resume và cache AGY đúng trạng thái idle.
 Không cần di chuyển SQLite DB thủ công. Dọn DB chung/Whole/ToonCN chưa hỗ trợ.
 
-[Cách sử dụng](docs/CACHE_UI_GUIDE.md) · [Ảnh và báo cáo nghiệm thu](docs/CACHE_UI_REPORT.md).
+[Cách sử dụng](docs/CACHE_UI_GUIDE.md) · [Ảnh và báo cáo nghiệm thu](docs/reports/CACHE_UI_REPORT.md).
 Các mục tiếp theo giữ lịch sử các bản trước.
 
 ## Bản sửa khả năng đọc đã có EXE kiểm thử — 10/11/2026
@@ -97,7 +97,7 @@ Các mục tiếp theo giữ lịch sử các bản trước.
 **ĐẠT** 0002/0003/0004 thật: xóa nét Trung gây nhiễu, Việt không chồng/cắt,
 giữ đủ target. Source và frozen EXE đã chạy AGY Batch/Whole thật (4/6 request),
 GUI Windows PASS. Regression 582 PASS/0 FAIL/12 SKIP. Nền còn vệt inpaint ở
-dải chữ; không yêu cầu phục chế hoàn hảo. Xem [ảnh và báo cáo](docs/READABILITY_ACCEPTANCE_20261110.md).
+dải chữ; không yêu cầu phục chế hoàn hảo. Xem [ảnh và báo cáo](docs/reports/READABILITY_ACCEPTANCE_20261110.md).
 
 Mở EXE mới: `dist/ImageTranslatorVN-20261110T115939410209Z/ImageTranslatorVN-20261110T115939410209Z.exe`.
 Giữ cả thư mục cùng `_internal`, models ở project/models; font dùng Windows.
@@ -137,7 +137,7 @@ Menu thủ công cũ nằm trong **Công cụ → Whole Chapter Translation (nâ
 
 **STAGE_3H_IMPLEMENTED_NOT_TESTED**: chỉ triển khai/kiểm tra tĩnh, không chạy
 GUI/test/dịch thật. Timeout trang60 đã khớp diagnostic Batch90s; chưa chứng minh
-nguyên nhân AGY chưa kết thúc, không kết luận quota. Xem [báo cáo Stage3H](docs/STAGE3H_MAIN_UI_AND_TIMEOUT_FORENSIC.md).
+nguyên nhân AGY chưa kết thúc, không kết luận quota. Xem [báo cáo Stage3H](docs/reports/STAGE3H_MAIN_UI_AND_TIMEOUT_FORENSIC.md).
 
 ## Stage3G — AGY Whole Chapter và batch24 (chưa kiểm thử)
 
@@ -148,7 +148,7 @@ thông thường tối đa24trang/60vùng/3.000ký tự, chờ5–10giây giữa
 Gemini API không đổi. Không tự retry/fallback hoặc gửi lại khi mở journal.
 **STAGE_3G_IMPLEMENTED_NOT_TESTED**: người dùng tự mở source để nghiệm thu;
 không có test/AGY/API thật hoặc EXE mới trong Stage này. Xem
-[báo cáo và hướng dẫn](docs/STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md).
+[báo cáo và hướng dẫn](docs/reports/STAGE3G_AGY_WHOLE_CHAPTER_IMPLEMENTATION.md).
 
 ## Stage3F — Whole Chapter Translation thử nghiệm, chỉ offline
 
@@ -159,7 +159,7 @@ Tích cho phép Argos rồi chủ động chạy. Output/cache/journal riêng tr
 Mở journal QA không tự dịch/resume. Batch mode và bốn provider hiện có giữ nguyên.
 Whole-chapter hiện chỉ nối Argos offline; phản hồi AGY toàn chương mới được
 kiểm tra bằng mock, không có lệnh gửi AGY/API thật ở chế độ này.
-Xem [hướng dẫn](docs/USER_GUIDE.md) và [báo cáo Stage3F](docs/STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md).
+Xem [hướng dẫn](docs/USER_GUIDE.md) và [báo cáo Stage3F](docs/reports/STAGE3F_WHOLE_CHAPTER_OFFLINE_REPORT.md).
 
 ## Stage3D.2 — phân tích chương trực tiếp và diagnostic API
 
@@ -173,7 +173,7 @@ Thông báo lỗi mặc định gọn, có Chi tiết mở rộng. Lỗi API ph�
 cục bộ, không chứng minh generateContent được phép. HTTP403 lịch sử chưa có đủ
 metadata để xác nhận độc lập nguyên nhân quyền; không yêu cầu bật billing/đổi
 key/model. Chưa gọi API thật trong Stage này, không build EXE. Xem
-[báo cáo Stage3D.2](docs/STAGE3D2_ACCESS_DIAGNOSTICS_CHAPTER_UI_REPORT.md).
+[báo cáo Stage3D.2](docs/reports/STAGE3D2_ACCESS_DIAGNOSTICS_CHAPTER_UI_REPORT.md).
 
 ## Stage3D.1 — thiết lập Gemini API và giao diện gọn
 
@@ -188,7 +188,7 @@ thất bại. Bấm **Mở Cài đặt Gemini API**, tự kiểm tra project ở
 chỉ xác nhận Free tier/không billing khi đúng. Sau đó chủ động Bắt đầu/Tiếp tục
 từ cache; không tự gửi request hoặc tiếp tục khi đóng thông báo/đổi cài đặt.
 Đủ cấu hình chỉ là `READY_UNVERIFIED`, chưa xác minh key/model/quota trên mạng.
-Không build EXE; xem [báo cáo Stage3D.1](docs/STAGE3D1_API_PREFLIGHT_COMPACT_UI_REPORT.md).
+Không build EXE; xem [báo cáo Stage3D.1](docs/reports/STAGE3D1_API_PREFLIGHT_COMPACT_UI_REPORT.md).
 
 ## Stage3D — Gemini API chính thức (bản source)
 
@@ -205,7 +205,7 @@ không phải xác minh billing từ Google; key dự án Paid có thể phát s
 
 **Chưa gọi Gemini API thật trong Stage3D.** Chỉ có kiểm thử mock/local; quyền
 truy cập model, quota dự án và chất lượng dịch thật còn chờ QA được duyệt riêng.
-Không build EXE. Xem [báo cáo Stage3D](docs/STAGE3D_GEMINI_API_REPORT.md) và
+Không build EXE. Xem [báo cáo Stage3D](docs/reports/STAGE3D_GEMINI_API_REPORT.md) và
 [hướng dẫn](docs/USER_GUIDE.md). Các mục dưới giữ lịch sử Stage trước.
 
 ## Stage3B — AI Gemini AGY trong bản source
@@ -216,7 +216,7 @@ bổ sung được duyệt riêng đã **OCR→AGY→ảnh PASS thật trên fix
 Chọn AI Gemini AGY rồi Bắt đầu để dùng phiên account đã có, không API key riêng
 hoặc tự dùng thêm credits. Offline/Online Free vẫn như Stage3A; Offline default.
 Chưa nghiệmthu wholechapter/truyện phức tạp; không có EXE mới.
-Xem [báo cáo Stage3B](docs/STAGE3B_AGY_TRANSLATION_REPORT.md) để tiếp tục đúng
+Xem [báo cáo Stage3B](docs/reports/STAGE3B_AGY_TRANSLATION_REPORT.md) để tiếp tục đúng
 phạm vi QA được duyệt; không tự cài/đăng nhập lại hay đổi sang Gemini API.
 
 ## Stage3A — Online Free trong bản source
@@ -227,7 +227,7 @@ Chạy `run_source.bat`, chọn **Online Free** và **MyMemory** tại cửa s�
 Quota/rate/auth dừng an toàn với thông báo ×; không tự đổi provider. Người dùng
 có thể đổi phương thức rồi Tiếp tục phần pending trong cùng phiên. Offline vẫn
 mặc định; bốnEXE cũ chưa chứa thay đổi này. Không buildEXE hoặc tích hợp Gemini.
-Đọc [báo cáo Stage3A](docs/STAGE3A_ONLINE_FREE_TRANSLATION_REPORT.md) và
+Đọc [báo cáo Stage3A](docs/reports/STAGE3A_ONLINE_FREE_TRANSLATION_REPORT.md) và
 [hướng dẫn sử dụng](docs/USER_GUIDE.md) về date rejection, resume và giới hạn.
 
 ## Hiện tại — Stage3 chỉ nghiên cứu QA, 08/11/2026
@@ -240,7 +240,7 @@ hoàn tất pipeline/1 cần xem lại; không tự retry hoặc ghi đè output
 
 Chạy app vẫn **run_source.bat**, EXE cũ giữ nguyên. Benchmark/dataset/model
 research và mẫu điền tham chiếu tại
-[STAGE3_TRANSLATION_QUALITY_REPORT.md](docs/STAGE3_TRANSLATION_QUALITY_REPORT.md).
+[STAGE3_TRANSLATION_QUALITY_REPORT.md](docs/reports/STAGE3_TRANSLATION_QUALITY_REPORT.md).
 Thư mục `qa/` là công cụ nghiên cứu, không phải provider mới trong GUI. Chưa tải
 model direct, cài dependency, làm Stage4/5 hoặc build EXE. Các mục dưới là lịch sử.
 
@@ -256,7 +256,7 @@ Source hỗ trợ override có evidence/version ở `overrides/ocr_regions.json`
 cache OCR gốc giữ nguyên; chi tiết tại [USER_GUIDE.md](docs/USER_GUIDE.md).
 Guard dấu số đã siết có version/cache policy riêng. Dùng **run_source.bat**;
 không build EXE mới. Stage3 chưa thực hiện. Báo cáo:
-[STAGE2_NUMERIC_OCR_RECOVERY_REPORT.md](docs/STAGE2_NUMERIC_OCR_RECOVERY_REPORT.md).
+[STAGE2_NUMERIC_OCR_RECOVERY_REPORT.md](docs/reports/STAGE2_NUMERIC_OCR_RECOVERY_REPORT.md).
 Các mục Stage1/adapter cũ dưới đây giữ lịch sử, không phải trạng thái mới nhất.
 
 ## Hiện tại — Stage 1 diagnostic và ảnh dự phòng, 08/11/2026
@@ -282,7 +282,7 @@ Parser HTML/DOM mới hiện chỉ PASS fixture viết tay, **chưa được xá
 Kuaikan thật** do giới hạn mạng. Cần DOM lưu từ trình duyệt; không dùng con số
 ảnh/chương trong fixture như kết quả website. Chưa build EXE chứa thay đổi này;
 dùng run_source.bat để chạy source hiện tại. Chi tiết:
-[KUAIKAN_CHAPTER_281106_ANALYSIS.md](docs/KUAIKAN_CHAPTER_281106_ANALYSIS.md).
+[KUAIKAN_CHAPTER_281106_ANALYSIS.md](docs/reports/KUAIKAN_CHAPTER_281106_ANALYSIS.md).
 
 ## Giao diện mới — ba tab nguồn
 
@@ -324,23 +324,23 @@ hiệu hóa. Phân tích link không tải ảnh; nếu mạng/HTML không phù 
 Sử dụng **Nhập chương từ ảnh đã lưu hợp lệ** để tiếp tục với ảnh người dùng cung cấp.
 Không coi việc hiển thị ảnh trên website là quyền tải tự động.
 
-Chi tiết: [phân tích Kuaikan](docs/KUAIKANMANHUA_ANALYSIS_REPORT.md),
-[kiểm thử tích hợp](docs/ONLINE_COMIC_TEST_REPORT.md),
+Chi tiết: [phân tích Kuaikan](docs/reports/KUAIKANMANHUA_ANALYSIS_REPORT.md),
+[kiểm thử tích hợp](docs/reports/ONLINE_COMIC_TEST_REPORT.md),
 [hướng dẫn AI thêm website](docs/WEBSITE_ADAPTER_AI_GUIDE.md).
 
 Kho Git chỉ lưu mã nguồn, kiểm thử, script chạy/build, cấu hình mẫu và báo cáo: `https://github.com/thangtaide/IMAGE-TRANSLATOR-VN`. Không đưa `.venv`, model AI, EXE/build, backup, cache, log/evidence, ảnh `ImgTest` hoặc cấu hình cá nhân lên Git. Các đường dẫn artifact trong báo cáo là bằng chứng cục bộ của máy đã kiểm thử, không phải file kèm repository. Khi clone sang máy khác cần cài dependencies/model và build riêng; `run_updated.bat` dành cho binary đã xác minh tại máy hiện tại, `run.bat` hỗ trợ chạy mã Python khi chưa có EXE.
 
 Ứng dụng Windows OCR, dịch sang tiếng Việt, xóa chữ gốc và chèn bản dịch theo vùng OCR. Mã nguồn nằm trực tiếp tại **D:\TransTool**.
 
-**Đã khôi phục và xác minh lại sau mất điện 06/11/2026:** nguồn/EXE cũ khớp fingerprint/hash, 5 model hợp lệ, Imports 16/16, dependencies 18/18, Ready: True. Sau cải tiến: unittest/pytest **76 PASS, 7 SKIPPED**, GUI và E2E Offline không mock PASS. Corpus `ImgTest` **61/61 ảnh xử lý, 0 lỗi, nguồn không đổi**, có 75 vùng chữ dịch thật; ảnh không có chữ hoặc chỉ có số/ký hiệu được bảo toàn. **Chưa nghiệm thu chất lượng:** Argos còn sai nghĩa/tên riêng và mask truyện có thể còn nét; M2M100 đã có adapter nhưng thiếu trọng số nên chưa suy luận thật. Xem [RECOVERY_REPORT.md](RECOVERY_REPORT.md), [REAL_IMAGE_REPORT.md](REAL_IMAGE_REPORT.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [M2M100_SETUP.md](M2M100_SETUP.md).
+**Đã khôi phục và xác minh lại sau mất điện 06/11/2026:** nguồn/EXE cũ khớp fingerprint/hash, 5 model hợp lệ, Imports 16/16, dependencies 18/18, Ready: True. Sau cải tiến: unittest/pytest **76 PASS, 7 SKIPPED**, GUI và E2E Offline không mock PASS. Corpus `ImgTest` **61/61 ảnh xử lý, 0 lỗi, nguồn không đổi**, có 75 vùng chữ dịch thật; ảnh không có chữ hoặc chỉ có số/ký hiệu được bảo toàn. **Chưa nghiệm thu chất lượng:** Argos còn sai nghĩa/tên riêng và mask truyện có thể còn nét; M2M100 đã có adapter nhưng thiếu trọng số nên chưa suy luận thật. Xem [RECOVERY_REPORT.md](docs/reports/RECOVERY_REPORT.md), [REAL_IMAGE_REPORT.md](docs/reports/REAL_IMAGE_REPORT.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [M2M100_SETUP.md](docs/reports/M2M100_SETUP.md).
 
 Chạy ngay bằng **`run.bat`** hoặc nhấp đúp **`dist\ImageTranslatorVN\ImageTranslatorVN.exe`**. Giữ toàn bộ thư mục onedir và `models` tại vị trí hiện có. Không cần cài lại môi trường hoặc tải lại năm model đã hợp lệ. GUI dùng font Windows đã cài tại chỗ, không sao chép font Windows để phân phối. Desktop vật lý người dùng/máy Windows sạch chưa kiểm thử.
 
-**Bản mới nhất** nằm tại `dist\ImageTranslatorVN\ImageTranslatorVN.exe`; `run.bat` và `run_updated.bat` đều mở bản này. Build ngày 24/11/2026 đã sửa false-positive OCR có hash evidence cho Oracle Chap 17 ảnh 0161; GUI offscreen smoke PASS. OCR/translation frozen-runtime chưa được xác minh bằng smoke GUI; source pipeline đã chạy ảnh thật với OCR Paddle. Xem [BUILD_REPORT.md](BUILD_REPORT.md) và [báo cáo sửa ảnh](docs/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Không sao chép riêng một file EXE ra khỏi thư mục onedir. Provider M2M100 cần model cài riêng; chọn khi chưa có model sẽ báo thiếu và không tự tải hoặc chuyển Online.
+**Bản mới nhất** nằm tại `dist\ImageTranslatorVN\ImageTranslatorVN.exe`; `run.bat` và `run_updated.bat` đều mở bản này. Build ngày 24/11/2026 đã sửa false-positive OCR có hash evidence cho Oracle Chap 17 ảnh 0161; GUI offscreen smoke PASS. OCR/translation frozen-runtime chưa được xác minh bằng smoke GUI; source pipeline đã chạy ảnh thật với OCR Paddle. Xem [BUILD_REPORT.md](docs/reports/BUILD_REPORT.md) và [báo cáo sửa ảnh](docs/reports/ORACLE_P2_CHAP17_0161_REPAIR_20261124.md). Không sao chép riêng một file EXE ra khỏi thư mục onedir. Provider M2M100 cần model cài riêng; chọn khi chưa có model sẽ báo thiếu và không tự tải hoặc chuyển Online.
 
 Các đoạn dưới đây về lỗi proxy/dependencies/build ban đầu là **lịch sử**, không phải hiện trạng. Các lệnh cài đặt chỉ dùng khi thiết lập máy mới; không nâng setuptools quá 80.9.0 trong môi trường CT2 4.6 hiện tại.
 
-Lượt tiếp tục đã xác định proxy `127.0.0.1:9` và cờ tắt mạng do sandbox Codex; proxy Windows tắt, WinHTTP Direct, DNS hoạt động. Người dùng đã đồng ý cấp mạng nhưng profile thực thi chưa đổi. Xem [INSTALL_REPORT.md](INSTALL_REPORT.md) để áp dụng quyền đúng tại host, không xóa proxy quản lý. Regression hiện **49 ca PASS bằng unittest**, log riêng `logs/qa-followup-unit-20261106`. E2E thật không dùng mock đã được chạy và **FAIL tại OCR thiếu engine**, xem [E2E_REPORT.md](E2E_REPORT.md). Build hiện có gate chặn nếu GUI/E2E thật chưa PASS, xem [BUILD_REPORT.md](BUILD_REPORT.md).
+Lượt tiếp tục đã xác định proxy `127.0.0.1:9` và cờ tắt mạng do sandbox Codex; proxy Windows tắt, WinHTTP Direct, DNS hoạt động. Người dùng đã đồng ý cấp mạng nhưng profile thực thi chưa đổi. Xem [INSTALL_REPORT.md](docs/reports/INSTALL_REPORT.md) để áp dụng quyền đúng tại host, không xóa proxy quản lý. Regression hiện **49 ca PASS bằng unittest**, log riêng `logs/qa-followup-unit-20261106`. E2E thật không dùng mock đã được chạy và **FAIL tại OCR thiếu engine**, xem [E2E_REPORT.md](docs/reports/E2E_REPORT.md). Build hiện có gate chặn nếu GUI/E2E thật chưa PASS, xem [BUILD_REPORT.md](docs/reports/BUILD_REPORT.md).
 
 ## Sử dụng khi đã cài đủ thư viện
 

@@ -24,6 +24,8 @@ echo Packaging with PyInstaller. Log: %ITVN_BUILD_LOG%
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --workpath "build\%ITVN_BUILD_NAME%" ImageTranslatorVN.spec >> "%ITVN_BUILD_LOG%" 2>&1
 if errorlevel 1 goto fail
 if not exist dist\%ITVN_BUILD_NAME%\%ITVN_BUILD_NAME%.exe goto fail
+if exist "build\%ITVN_BUILD_NAME%" rmdir /s /q "build\%ITVN_BUILD_NAME%"
+if exist "build" dir /b "build" | findstr . >nul || rmdir "build" 2>nul
 echo Build completed: dist\%ITVN_BUILD_NAME%\%ITVN_BUILD_NAME%.exe
 echo Build log: %ITVN_BUILD_LOG%
 echo Packaging success does not verify GUI, OCR, translation or EXE runtime.

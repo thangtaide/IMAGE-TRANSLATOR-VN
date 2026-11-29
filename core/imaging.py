@@ -14,7 +14,7 @@ from core.paths import ASSETS
 from core.types import LayoutError, OCRResult, Options
 
 SUPPORTED = {'.png', '.jpg', '.jpeg', '.webp', '.bmp'}
-IMAGING_REVISION = 'readable-outline-layout-v18-readable-panel-expansion'
+IMAGING_REVISION = 'readable-outline-layout-v19-panel-boundary-separation'
 # Cỡ chữ dễ đọc trong bóng thoại: nếu bản dịch chỉ vừa làn của bóng khi thu nhỏ dưới mức này, thử khung
 # nới 1,5× ở cỡ >= mức này trước (người dùng chốt 29/11/2026). Không vừa thì vẫn dùng cỡ nhỏ trong làn.
 READABLE_FONT_SIZE = 12
@@ -827,12 +827,107 @@ class TextRenderer:
                         if (w>0 and h>0 and loss<=.15 and
                             max(abs(v-u) for v,u in zip(candidate,original))<=8 and not self._intersects(candidate,other)):
                             choices.append((loss,n,axis,candidate))
-                if not choices:return None
-                _,n,_,candidate=min(choices);bands[n]['box']=candidate
+                if not choices:
+                    pair_choices=[]
+                    orig_i,orig_j=originals[i],originals[j]
+                    area_i=(orig_i[2]-orig_i[0])*(orig_i[3]-orig_i[1])
+                    area_j=(orig_j[2]-orig_j[0])*(orig_j[3]-orig_j[1])
+                    for axis in (0,1):
+                        if x[axis]<y[axis] and x[axis+2]<y[axis+2]:
+                            mid=(y[axis]+x[axis+2])//2
+                            cand_i,cand_j=x.copy(),y.copy()
+                            cand_i[axis+2],cand_j[axis]=mid,mid+1
+                        elif y[axis]<x[axis] and y[axis+2]<x[axis+2]:
+                            mid=(x[axis]+y[axis+2])//2
+                            cand_i,cand_j=x.copy(),y.copy()
+                            cand_j[axis+2],cand_i[axis]=mid,mid+1
+                        else:
+                            continue
+                        wi,hi=cand_i[2]-cand_i[0],cand_i[3]-cand_i[1]
+                        wj,hj=cand_j[2]-cand_j[0],cand_j[3]-cand_j[1]
+                        if wi<=0 or hi<=0 or wj<=0 or hj<=0:continue
+                        loss_i=1-wi*hi/area_i;loss_j=1-wj*hj/area_j
+                        if (loss_i<=.15 and loss_j<=.15 and
+                            max(abs(v-u) for v,u in zip(cand_i,orig_i))<=8 and
+                            max(abs(v-u) for v,u in zip(cand_j,orig_j))<=8 and
+                            not self._intersects(cand_i,cand_j)):
+                            pair_choices.append((loss_i+loss_j,axis,cand_i,cand_j))
+                    if not pair_choices:return None
+                    _,_,cand_i,cand_j=min(pair_choices)
+                    bands[i]['box'],bands[j]['box']=cand_i,cand_j
+                else:
+                    _,n,_,candidate=min(choices);bands[n]['box']=candidate
         if any(self._intersects(a['box'],b['box']) for i,a in enumerate(bands) for b in bands[i+1:]):return None
         for band,original in zip(bands,originals):
             band.update(source_box=original,layout_strategy='sparse-band-separation')
         return bands
+
+    def _separate_bubble_from_outside(self, group, regions, region_bubbles, image_size):
+        """Decouple a speech-bubble group from an outside/border label touching its corner."""
+        indices = sorted(group['indices'])
+        panel_counts = {}
+        for i in indices:
+            if region_bubbles[i] is not None:
+                panel_counts[region_bubbles[i]] = panel_counts.get(region_bubbles[i], 0) + 1
+        if not panel_counts:
+            return None
+        panel = max(panel_counts, key=panel_counts.get)
+        inside = [i for i in indices if region_bubbles[i] == panel]
+        outside = [i for i in indices if region_bubbles[i] != panel]
+        if not inside or not outside:
+            return None
+
+        def union_box(member_indices):
+            xs0 = [max(0, regions[i].box[0]) for i in member_indices]
+            ys0 = [max(0, regions[i].box[1]) for i in member_indices]
+            xs1 = [min(image_size[0], regions[i].box[2]) for i in member_indices]
+            ys1 = [min(image_size[1], regions[i].box[3]) for i in member_indices]
+            return [min(xs0), min(ys0), max(xs1), max(ys1)]
+
+        box_in = union_box(inside)
+        box_out = union_box(outside)
+        if not self._intersects(box_in, box_out):
+            return [dict(indices=inside, box=box_in), dict(indices=outside, box=box_out)]
+        area_in = (box_in[2]-box_in[0]) * (box_in[3]-box_in[1])
+        area_out = (box_out[2]-box_out[0]) * (box_out[3]-box_out[1])
+        if area_in <= 0 or area_out <= 0:
+            return None
+        overlap = (min(box_in[2], box_out[2])-max(box_in[0], box_out[0])) * (
+            min(box_in[3], box_out[3])-max(box_in[1], box_out[1]))
+        if overlap > .15 * area_in:
+            return None
+        options = []
+        for target_is_in, box, other, area in ((True, box_in, box_out, area_in), (False, box_out, box_in, area_out)):
+            for axis in (0, 1):
+                cand = box.copy()
+                edge = axis + 2 if box[axis] < other[axis] else axis
+                cand[edge] = other[axis] - 1 if edge == axis + 2 else other[axis + 2] + 1
+                w, h = cand[2] - cand[0], cand[3] - cand[1]
+                if w <= 0 or h <= 0:
+                    continue
+                loss = 1 - (w * h) / area
+                if loss <= .15 and not self._intersects(cand, other):
+                    options.append((loss, target_is_in, cand))
+        if not options:
+            return None
+        _, target_is_in, trimmed = min(options)
+        final_in = trimmed if target_is_in else box_in
+        final_out = box_out if target_is_in else trimmed
+        if len(inside) > 1:
+            occ_in = sum(
+                max(0, min(final_in[2], regions[i].box[2]) - max(final_in[0], regions[i].box[0])) *
+                max(0, min(final_in[3], regions[i].box[3]) - max(final_in[1], regions[i].box[1]))
+                for i in inside
+            )
+            if occ_in < (final_in[2]-final_in[0]) * (final_in[3]-final_in[1]) * .6:
+                return None
+        in_entry = dict(indices=inside, box=final_in)
+        out_entry = dict(indices=outside, box=final_out)
+        if final_in != box_in:
+            in_entry.update(source_box=box_in, layout_strategy='sparse-band-separation')
+        if final_out != box_out:
+            out_entry.update(source_box=box_out, layout_strategy='sparse-band-separation')
+        return [in_entry, out_entry]
 
     def _join_compact_label_rows(self, groups, translations, draw):
         """Join adjacent tiny label rows when a row cannot fit even font_min."""
@@ -860,7 +955,7 @@ class TextRenderer:
         return groups
 
     def plan_layout(self, image_size, regions, translations, *, image=None, protected_regions=(),
-                    tolerated: list[int] | None = None):
+                    tolerated: list[int] | None = None, source_image: Image.Image | None = None):
         """Resolve intersecting OCR boxes before drawing any text.
 
         Close groups over their union rectangle so a merged group cannot cover
@@ -917,6 +1012,12 @@ class TextRenderer:
                         break
                 if changed:
                     break
+        if image is not None and image.size != tuple(image_size):
+            raise ValueError('Kích thước ảnh kiểm tra layout không khớp')
+        bubble_ref = source_image if (source_image is not None and source_image.size == tuple(image_size)) else image
+        region_bubbles = (_associate_flat_light_bubbles(
+            regions, _flat_light_bubble_bounds(np.array(bubble_ref.convert('RGB')), regions))
+                          if bubble_ref is not None else [None] * len(regions))
         # Only groups that would previously fail the sparse-area guard may be
         # separated. Do not change existing accepted dense-group layouts.
         resolved = []
@@ -929,6 +1030,8 @@ class TextRenderer:
                 separated = self._separate_sparse_corners(group, regions, translations, image_size, draw)
                 if separated is None and image is not None:
                     separated = self._recover_sparse_bands(group,regions,image_size)
+                if separated is None and image is not None:
+                    separated = self._separate_bubble_from_outside(group, regions, region_bubbles, image_size)
                 if separated is None:
                     tolerate(indices, 'LAYOUT_UNFIT: nhóm box tạo vùng trống quá lớn; không mở chữ qua vùng hình quan trọng',
                              'SPARSE_OVERLAPPING_BOXES')
@@ -943,11 +1046,6 @@ class TextRenderer:
         if image is not None:
             groups=self._join_compact_label_rows(groups,translations,draw)
         protected_boxes = [list(r.box) if hasattr(r,'box') else list(r) for r in protected_regions]
-        if image is not None and image.size != tuple(image_size):
-            raise ValueError('Kích thước ảnh kiểm tra layout không khớp')
-        region_bubbles = (_associate_flat_light_bubbles(
-            regions, _flat_light_bubble_bounds(np.array(image.convert('RGB')), regions))
-                          if image is not None else [None] * len(regions))
         constrained_bounds = {}
         expanded_panel_bounds = {}
         group_panels = {}
@@ -957,7 +1055,7 @@ class TextRenderer:
             # so an expanded frame does not spill into a neighbouring bubble.
             panel_outlines = {panel: cv2.dilate(interior.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
                               for panel, interior in _bubble_interior_masks(
-                                  np.array(image.convert('RGB')), region_bubbles).items()}
+                                  np.array(bubble_ref.convert('RGB')), region_bubbles).items()}
             # Give each text group its own vertical lane inside a shared panel.
             # This keeps longer translations away from neighboring dialogue.
             by_panel = {}
@@ -991,6 +1089,13 @@ class TextRenderer:
                     # artwork outside the white interior.
                     top = max(panel[1]+5, source_top-4)
                     bottom = min(panel[3]-5, source_bottom+4)
+                    for pb in protected_boxes:
+                        px0, py0, px1, py1 = pb[0]-1, pb[1]-1, pb[2]+1, pb[3]+1
+                        if px0 < panel[2] and px1 > panel[0]:
+                            if py0 >= source_bottom:
+                                bottom = min(bottom, py0)
+                            if py1 <= source_top:
+                                top = max(top, py1)
                     if position:
                         previous = ordered[position-1]['box']
                         boundary = (previous[3]+sy0)//2
@@ -1226,7 +1331,7 @@ class TextRenderer:
         self.skipped_regions = []
         tolerated = [] if source_image is not None else None
         plans = self.plan_layout(image.size,regions,translations,image=image,protected_regions=protected_regions,
-                                 tolerated=tolerated)
+                                 tolerated=tolerated,source_image=source_image)
         if tolerated:
             self.skipped_regions = sorted(set(tolerated))
             keep = [i for i in range(len(regions)) if i not in self.skipped_regions]

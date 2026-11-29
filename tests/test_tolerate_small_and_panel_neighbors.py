@@ -115,3 +115,49 @@ def test_panel_prefers_readable_expansion_over_tiny_type():
     plans = renderer.plan_layout(image.size, [region((330, 320, 390, 340))], [long_text], image=image)
     assert plans[0]['layout_strategy'] == 'speech-panel-expanded-wrap'
     assert plans[0]['font_size'] >= 12
+
+
+def test_sparse_bands_split_symmetrically_at_midpoint_within_8px_per_box():
+    image = artwork((1280, 1557))
+    ImageDraw.Draw(image).ellipse((832, 20, 1265, 867), fill='white', outline='black', width=4)
+    # 13px vertical overlap (242..255): neither box can move 14px alone, but midpoint moves 7px each.
+    top_band = region((920, 164, 1167, 255), '这韵你')
+    vertical_col = region((925, 242, 1006, 569), '么多打击')
+    renderer = TextRenderer(Options(font_min=8))
+    plans = renderer.plan_layout(image.size, [top_band, vertical_col],
+                                 ['Đả kích lớn thế này', 'đối với con bé'], image=image, source_image=image)
+    assert len(plans) == 2
+    assert not renderer._intersects(plans[0]['paint_box'], plans[1]['paint_box'])
+
+
+def test_speech_bubble_decouples_from_corner_watermark_using_source_bubble():
+    source = artwork((1280, 1557))
+    ImageDraw.Draw(source).ellipse((690, 872, 1146, 1554), fill='white', outline='black', width=4)
+    # Simulate inpainting erasing the corner outline so `erased` connects bubble to outside light area.
+    erased = source.copy()
+    ImageDraw.Draw(erased).rectangle((1060, 1485, 1280, 1557), fill='white')
+    col_a = region((948, 929, 1021, 1544), '时跪在门口等主人回')
+    col_b = region((1013, 925, 1102, 1546), '在主人临回家前的半小')
+    corner_mark = region((1064, 1490, 1274, 1547), 'nn!:')
+    renderer = TextRenderer(Options(font_min=8))
+    rendered = renderer.render(
+        erased,
+        [col_a, col_b, corner_mark],
+        ['quỳ ở cửa, đợi chủ nhân về', 'Nửa tiếng trước khi chủ nhân về nhà', 'nn!:'],
+        source_image=source,
+    )
+    assert rendered.size == source.size
+    assert renderer.skipped_regions == []
+    assert len(renderer.last_layout) == 2
+
+
+def test_panel_vertical_cushion_does_not_intrude_into_adjacent_preserved_symbol():
+    image = artwork((1280, 1557))
+    ImageDraw.Draw(image).ellipse((44, 152, 375, 590), fill='white', outline='black', width=4)
+    speech = region((138, 198, 209, 526), '明白＇主人')
+    symbol = region((160, 527, 187, 556), '2')
+    renderer = TextRenderer(Options(font_min=6))
+    plans = renderer.plan_layout(image.size, [speech], ['Đã rõ, thưa chủ nhân'],
+                                 image=image, protected_regions=[symbol], source_image=image)
+    assert len(plans) == 1
+    assert not renderer._intersects(plans[0]['paint_box'], symbol.box)
